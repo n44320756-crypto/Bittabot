@@ -15,7 +15,8 @@ MAIN = reply([
     ["⭐ Auksion", "👤 Kabinet"],
     ["🔗 Referal", "⚔️ Klan"],
     ["🎮 O'yinlar", "🛒 Market"],
-    ["📊 Statistika", "✨ 2-Qism"],
+    ["🛍 Do'kon", "📊 Statistika"],
+    ["✨ 2-Qism"],
 ])
 
 PART2 = reply([
