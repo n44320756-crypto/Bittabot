@@ -17,7 +17,7 @@ r.callback_query.filter(F.from_user.id.in_(config.ADMIN_IDS))
 
 BACK = [("↩️ Admin menyu", "adm:home")]
 TOGGLES = [("fee_win", "Yutuqdan"), ("fee_withdraw", "Yechishdan"), ("fee_transfer", "O'tkazmadan"),
-           ("fee_deposit", "To'ldirishdan"), ("maintenance", "🛠 Texnik tanaffus")]
+           ("fee_deposit", "To'ldirishdan"), ("maintenance", "🛠 Texnik tanaffus"), ("auto_withdraw_off", "⏸ Avto-yechish o'chiq"), ("shop_off", "🛍 Do'kon yopiq")]
 
 
 class A(StatesGroup):
