@@ -96,7 +96,8 @@ CREATE TABLE IF NOT EXISTS game_log (id {pk}, user_id BIGINT, game TEXT, stake D
 CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS chats (id BIGINT PRIMARY KEY, title TEXT, type TEXT, username TEXT, members INTEGER DEFAULT 0, active INTEGER DEFAULT 1, is_admin INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0, added_by BIGINT, added_at BIGINT);
 CREATE TABLE IF NOT EXISTS commissions (id {pk}, user_id BIGINT, source TEXT, amount DOUBLE PRECISION, note TEXT, created_at BIGINT);
-CREATE TABLE IF NOT EXISTS deposits (id {pk}, user_id BIGINT, amount DOUBLE PRECISION, created_at BIGINT)
+CREATE TABLE IF NOT EXISTS deposits (id {pk}, user_id BIGINT, amount DOUBLE PRECISION, created_at BIGINT);
+CREATE TABLE IF NOT EXISTS game_stats (user_id BIGINT, game TEXT, games INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, bj INTEGER DEFAULT 0, charlie INTEGER DEFAULT 0, PRIMARY KEY (user_id, game))
 """
 
 # Mavjud jadvallarga yangi ustunlar (bor bo'lsa xato jimgina o'tkazib yuboriladi)
@@ -199,3 +200,11 @@ async def collect_ms(uid) -> float:
     earned = rate * (t - last) / 3600 if rate else 0
     await execute("UPDATE users SET multistars=multistars+?, ms_collected_at=? WHERE id=?", earned, t, uid)
     return earned
+
+
+# ---------- PvP / o'yin statistikasi ----------
+async def stat(uid, game, win=False, bj=False, charlie=False):
+    if not await one("SELECT user_id FROM game_stats WHERE user_id=? AND game=?", uid, game):
+        await execute("INSERT INTO game_stats (user_id, game) VALUES (?,?)", uid, game)
+    await execute("UPDATE game_stats SET games=games+1, wins=wins+?, bj=bj+?, charlie=charlie+? WHERE user_id=? AND game=?",
+                  int(win), int(bj), int(charlie), uid, game)
