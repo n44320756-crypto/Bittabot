@@ -31,7 +31,8 @@ async def run():
     if not config.BOT_TOKEN:
         raise SystemExit("BOT_TOKEN o'rnatilmagan")
     await db.connect()
-    bot = Bot(config.BOT_TOKEN)
+    from aiogram.client.session.aiohttp import AiohttpSession
+    bot = Bot(config.BOT_TOKEN, session=AiohttpSession(timeout=30))
     dp = Dispatcher(storage=MemoryStorage())
     dp.message.outer_middleware(Guard())
     dp.callback_query.outer_middleware(Guard())
@@ -40,7 +41,8 @@ async def run():
     asyncio.create_task(watcher(bot))
     await start_api(bot)
     await bot.delete_webhook(drop_pending_updates=False)
-    await dp.start_polling(bot)
+    await dp.start_polling(bot, handle_as_tasks=True, polling_timeout=30,
+                           allowed_updates=dp.resolve_used_update_types())
 
 
 if __name__ == "__main__":
