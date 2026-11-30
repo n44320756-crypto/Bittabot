@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS cheques (code TEXT PRIMARY KEY, creator BIGINT, amoun
 CREATE TABLE IF NOT EXISTS withdrawals (id {pk}, user_id BIGINT, amount DOUBLE PRECISION, status TEXT, created_at BIGINT);
 CREATE TABLE IF NOT EXISTS auctions (id {pk}, bank DOUBLE PRECISION DEFAULT 0, last_bidder BIGINT, last_bid DOUBLE PRECISION DEFAULT 0, ends_at BIGINT, active INTEGER DEFAULT 1, winner BIGINT);
 CREATE TABLE IF NOT EXISTS game_log (id {pk}, user_id BIGINT, game TEXT, stake DOUBLE PRECISION, win DOUBLE PRECISION, created_at BIGINT);
+CREATE TABLE IF NOT EXISTS shop_orders (id {pk}, user_id BIGINT, kind TEXT, item TEXT, target TEXT, price DOUBLE PRECISION, usdt DOUBLE PRECISION, api_order BIGINT, status TEXT, created_at BIGINT);
 CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS chats (id BIGINT PRIMARY KEY, title TEXT, type TEXT, username TEXT, members INTEGER DEFAULT 0, active INTEGER DEFAULT 1, is_admin INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0, added_by BIGINT, added_at BIGINT);
 CREATE TABLE IF NOT EXISTS commissions (id {pk}, user_id BIGINT, source TEXT, amount DOUBLE PRECISION, note TEXT, created_at BIGINT);
@@ -128,6 +129,9 @@ DEFAULTS = {
     "fee_deposit": "0",    # to'ldirishdan
     "min_withdraw": str(config.MIN_WITHDRAW),
     "maintenance": "0",
+    "auto_withdraw_off": "0",
+    "shop_off": "0",
+    "shop_markup": "1.15",  # do'kon narxi = tannarx (Stars) x shu koeffitsient
 }
 SETTINGS = dict(DEFAULTS)
 BANNED = set()
