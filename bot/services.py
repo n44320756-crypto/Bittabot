@@ -1,7 +1,7 @@
 """Bot menyusi ham, Mini App API ham ishlatadigan umumiy admin amallari."""
 import asyncio
 
-from . import db
+from . import db, starstg
 
 FIELDS = {"game": "game_bal", "withdraw": "withdraw_bal", "ms": "multistars"}
 _wd_lock = asyncio.Lock()
@@ -38,6 +38,23 @@ async def decide_withdrawal(bot, wid: int, ok: bool):
             msg = f"❌ {fmt(w['amount'])}⭐ yechish so'rovingiz rad etildi, mablag' qaytarildi."
     await _notify(bot, w["user_id"], msg)
     return w
+
+
+async def auto_pay_withdrawal(bot, wid: int, username: str | None):
+    """StarsTG orqali avtomatik to'lash. True = to'landi; str = sabab (admin qo'lda ko'radi); None = o'chiq."""
+    if not starstg.enabled() or db.flag("auto_withdraw_off"):
+        return None
+    if not username:
+        return "foydalanuvchida @username yo'q"
+    w = await db.one("SELECT * FROM withdrawals WHERE id=?", wid)
+    payout = int((w["amount"] or 0) - (w.get("fee") or 0))
+    if payout < 50:
+        return "50⭐ dan kam (API minimumi)"
+    ok, d = await starstg.send_stars(username, payout, f"bittabot-wd-{wid}")
+    if not ok:
+        return str(d.get("error") or d.get("message") or d)[:200]
+    await decide_withdrawal(bot, wid, True)
+    return True
 
 
 async def adjust_balance(bot, uid: int, kind: str, amount: float, notify=True) -> bool:
