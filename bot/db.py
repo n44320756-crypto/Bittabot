@@ -20,12 +20,14 @@ async def connect():
     global _pg, _sq
     if config.DATABASE_URL:
         import asyncpg
-        _pg = await asyncpg.create_pool(config.DATABASE_URL)
+        _pg = await asyncpg.create_pool(config.DATABASE_URL, min_size=2, max_size=20, command_timeout=15)
         pk = "BIGSERIAL PRIMARY KEY"
     else:
         import aiosqlite
         _sq = await aiosqlite.connect(config.SQLITE_PATH)
         _sq.row_factory = aiosqlite.Row
+        await _sq.execute("PRAGMA journal_mode=WAL")
+        await _sq.execute("PRAGMA synchronous=NORMAL")
         pk = "INTEGER PRIMARY KEY AUTOINCREMENT"
     for stmt in SCHEMA.format(pk=pk).split(";"):
         if stmt.strip():
@@ -104,6 +106,16 @@ CREATE TABLE IF NOT EXISTS game_stats (user_id BIGINT, game TEXT, games INTEGER 
 MIGRATIONS = [
     "ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0",
     "ALTER TABLE withdrawals ADD COLUMN fee DOUBLE PRECISION DEFAULT 0",
+    # tezlik uchun indekslar
+    "CREATE INDEX IF NOT EXISTS ix_users_ref1 ON users (ref1)",
+    "CREATE INDEX IF NOT EXISTS ix_game_log_user ON game_log (user_id)",
+    "CREATE INDEX IF NOT EXISTS ix_game_log_time ON game_log (created_at)",
+    "CREATE INDEX IF NOT EXISTS ix_withdrawals_user ON withdrawals (user_id)",
+    "CREATE INDEX IF NOT EXISTS ix_withdrawals_status ON withdrawals (status)",
+    "CREATE INDEX IF NOT EXISTS ix_commissions_time ON commissions (created_at)",
+    "CREATE INDEX IF NOT EXISTS ix_deposits_user ON deposits (user_id)",
+    "CREATE INDEX IF NOT EXISTS ix_auctions_active ON auctions (active)",
+    "CREATE INDEX IF NOT EXISTS ix_game_stats_game ON game_stats (game)",
 ]
 
 # ---------- sozlamalar, komissiya, ban ----------
@@ -178,12 +190,15 @@ async def add(uid, field, amount):
 
 
 async def take(uid, field, amount) -> bool:
-    """Balansdan yechadi, yetmasa False."""
-    u = await get_user(uid)
-    if not u or u[field] + 1e-9 < amount:
-        return False
-    await add(uid, field, -amount)
-    return True
+    """Balansdan bitta so'rovda (atomar) yechadi, yetmasa False."""
+    assert field in ("game_bal", "withdraw_bal", "invest", "profit", "withdrawn", "multistars")
+    q = f"UPDATE users SET {field}={field}-? WHERE id=? AND {field}+0.000000001>=?"
+    if _pg:
+        res = await _pg.execute(_pgsql(q), float(amount), uid, float(amount))
+        return res.endswith(" 1")
+    cur = await _sq.execute(q, (float(amount), uid, float(amount)))
+    await _sq.commit()
+    return cur.rowcount == 1
 
 
 async def miner_rate(uid) -> int:
