@@ -12,8 +12,11 @@ Telegram Stars bilan ishlaydigan auksion va o'yinlar boti (aiogram 3, Python 3.1
 - **📊 Statistika** — loyiha statistikasi, FAQ, top ro'yxatlar.
 - **✨ 2-Qism** — kunlik bonus, Birja (100💎 = 1⭐), konkurs, pullik reklama tarqatish.
 
-## Admin buyruqlari
-`/admin`, `/addbal ID miqdor [game|withdraw|ms]`, `/newpromo KOD miqdor soni`, `/reply ID matn`, `/user ID`, `/send` (xabarga reply qilib — hammaga yuborish).
+## Admin
+- **/admin** — tugmali tezkor menyu: statistika, yechish so'rovlari, foydalanuvchi (balans, blok, xabar), guruhlar, klanlar, promokod, hammaga xabar, sozlamalar.
+- **🖥 To'liq admin panel** — /admin ichidagi tugma Telegram Mini App ni ochadi (faqat `ADMIN_IDS` dagi adminlar kira oladi; kirish Telegram imzosi bilan tekshiriladi).
+- **Ulush (komissiya)** — egasi har bir foydadan 15% oladi: o'yin/auksion yutug'i, yechish va o'tkazmalardan. Foiz va qayerdan olinishi Sozlamalarda o'zgartiriladi.
+- Eski buyruqlar ham ishlaydi: `/addbal ID miqdor [game|withdraw|ms]`, `/newpromo KOD miqdor soni`, `/reply ID matn`, `/user ID`, `/send`.
 
 ## O'zgaruvchilar (Railway → Variables)
 | Nomi | Majburiy | Tavsif |
@@ -24,6 +27,7 @@ Telegram Stars bilan ishlaydigan auksion va o'yinlar boti (aiogram 3, Python 3.1
 | `CHANNEL_URL` | yo'q | Auksion kanali havolasi |
 | `GROUP_URL` | yo'q | Guruh havolasi |
 | `AUCTION_CHANNEL_ID` | yo'q | Auksion natijalari e'lon qilinadigan kanal ID (bot admin bo'lishi kerak) |
+| `PANEL_URL` | yo'q | Admin Mini App manzili (standart qiymati kodda) |
 | `DAILY_REF_REQ` | yo'q | Kunlik bonus uchun 24 soatda kerakli referal soni (standart 10) |
 
 ## Railway'ga joylash
@@ -35,4 +39,12 @@ Telegram Stars bilan ishlaydigan auksion va o'yinlar boti (aiogram 3, Python 3.1
 ```bash
 pip install -r requirements.txt
 BOT_TOKEN=... ADMIN_IDS=123 python -m bot.main
+```
+
+## Admin panel uchun Railway sozlamasi
+Mini App botga HTTP orqali ulanadi, shuning uchun bot servisiga ochiq manzil kerak: Railway → servis → Settings → Networking → **Generate Domain**. Bot `PORT` portida tinglaydi.
+
+## Testlar
+```bash
+python -m unittest discover -s tests -t .
 ```

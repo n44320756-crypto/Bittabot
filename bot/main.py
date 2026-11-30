@@ -2,13 +2,27 @@ import asyncio
 import logging
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiohttp import web
 
-from . import config, db
+from . import config, db, api
+from .mw import Guard
+from .h_admin import r as admin_r, chat_r
 from .h_main import r as main_r
 from .h_auction import r as auction_r, watcher
 from .h_clan import r as clan_r
 from .h_market import r as market_r
 from .h_games import r as games_r
+
+
+async def start_api(bot: Bot):
+    """Mini App uchun admin API. Ishga tushmasa ham bot ishlayveradi."""
+    try:
+        runner = web.AppRunner(api.build(bot))
+        await runner.setup()
+        await web.TCPSite(runner, "0.0.0.0", config.PORT).start()
+        logging.info("Admin API %s portda ishlamoqda", config.PORT)
+    except Exception as e:
+        logging.error("Admin API ishga tushmadi: %s", e)
 
 
 async def run():
@@ -18,9 +32,12 @@ async def run():
     await db.connect()
     bot = Bot(config.BOT_TOKEN)
     dp = Dispatcher(storage=MemoryStorage())
-    # Menyu tugmalari har qanday holatda ishlashi uchun avval asosiy routerlar
-    dp.include_routers(auction_r, clan_r, market_r, games_r, main_r)
+    dp.message.outer_middleware(Guard())
+    dp.callback_query.outer_middleware(Guard())
+    # Admin routeri birinchi; menyu tugmalari har qanday holatda ishlashi uchun asosiy routerlar ketidan
+    dp.include_routers(chat_r, admin_r, auction_r, clan_r, market_r, games_r, main_r)
     asyncio.create_task(watcher(bot))
+    await start_api(bot)
     await bot.delete_webhook(drop_pending_updates=False)
     await dp.start_polling(bot)
 

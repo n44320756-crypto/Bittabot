@@ -21,11 +21,17 @@ class G(StatesGroup):
 
 
 async def finish(uid, game, stake, win):
+    """Yutuqni yozadi va komissiyadan keyingi sof yutuqni qaytaradi."""
+    if win > stake:
+        fee = db.fee_amount("win", win - stake)
+        win = round(win - fee, 2)
+        await db.log_fee(uid, "win", fee, game)
     if win > 0:
         await db.add(uid, "game_bal", win)
         if win > stake:
             await db.add(uid, "profit", win - stake)
     await db.execute("INSERT INTO game_log (user_id, game, stake, win, created_at) VALUES (?,?,?,?,?)", uid, game, stake, win, db.now())
+    return win
 
 
 @r.message(F.text == "🎮 O'yinlar")
@@ -51,7 +57,7 @@ async def roulette(c: CallbackQuery):
         return await c.answer(f"❌ O'yin balansingizda {stake}⭐ yo'q", show_alert=True)
     mult = rng.choices([0, 1.5, 2, 3, 5], weights=[55, 25, 12, 6, 2])[0]
     win = stake * mult
-    await finish(uid, "roulette", stake, win)
+    win = await finish(uid, "roulette", stake, win)
     await c.message.answer(f"🎡 Ruletka aylandi... <b>x{mult}</b>\n" + (f"🎉 Yutuq: {win:.2f}⭐" if win else f"😞 {stake}⭐ yutqazdingiz"),
                            reply_markup=kb.inline([[("🔄 Yana", c.data)]]), parse_mode="HTML")
     await c.answer()
@@ -110,14 +116,14 @@ async def start_game(msg: Message, uid, g, stake, bot: Bot):
         else:
             mult = 0
         win = stake * mult
-        await finish(uid, g, stake, win)
+        win = await finish(uid, g, stake, win)
         return await msg.answer(f"🎉 x{mult} — yutuq {win:.2f}⭐" if win else f"😞 {stake}⭐ yutqazdingiz", reply_markup=again)
     if g == "treasure":
         d = await bot.send_dice(msg.chat.id, emoji="🎲")
         await asyncio.sleep(3)
         mult = {6: 3, 5: 2}.get(d.dice.value, 0)
         win = stake * mult
-        await finish(uid, g, stake, win)
+        win = await finish(uid, g, stake, win)
         return await msg.answer(f"💎 Xazina topildi! x{mult} — {win:.2f}⭐" if win else f"🕳 Xazina topilmadi. {stake}⭐ yutqazdingiz", reply_markup=again)
     if g in ("chest", "cups"):
         SESS[uid] = {"g": g, "stake": stake, "win": rng.randint(0, 2)}
@@ -152,7 +158,7 @@ async def pick_box(c: CallbackQuery):
         return await c.answer("O'yin topilmadi")
     i = int(c.data[3:])
     win = s["stake"] * 2.8 if i == s["win"] else 0
-    await finish(c.from_user.id, s["g"], s["stake"], win)
+    win = await finish(c.from_user.id, s["g"], s["stake"], win)
     icon = "🔒" if s["g"] == "chest" else "🥤"
     res = " ".join("💰" if k == s["win"] else icon for k in range(3))
     await c.message.edit_text(f"{res}\n\n" + (f"🎉 Yutdingiz! +{win:.2f}⭐" if win else f"😞 Bo'sh chiqdi. {s['stake']}⭐ yutqazdingiz"),
@@ -166,7 +172,7 @@ async def trade(c: CallbackQuery):
         return await c.answer("O'yin topilmadi")
     move = rng.choice(["up", "down"])
     win = s["stake"] * 1.9 if move == c.data[3:] else 0
-    await finish(c.from_user.id, "trade", s["stake"], win)
+    win = await finish(c.from_user.id, "trade", s["stake"], win)
     await c.message.edit_text(("📈 Narx ko'tarildi!" if move == "up" else "📉 Narx tushdi!") + "\n" +
                               (f"🎉 +{win:.2f}⭐" if win else f"😞 {s['stake']}⭐ yutqazdingiz"),
                               reply_markup=kb.inline([[("🔄 Yana o'ynash", "g:trade")]]))
@@ -180,7 +186,7 @@ async def crash(c: CallbackQuery):
     target = float(c.data[3:])
     point = max(1.0, round(0.97 / (1 - rng.random()), 2))
     win = s["stake"] * target if point >= target else 0
-    await finish(c.from_user.id, "crash", s["stake"], win)
+    win = await finish(c.from_user.id, "crash", s["stake"], win)
     await c.message.edit_text(f"📉 Grafik x{point} da qulab tushdi!\nSizning nuqtangiz: x{target}\n\n" +
                               (f"🎉 Yutuq: {win:.2f}⭐" if win else f"😞 {s['stake']}⭐ yutqazdingiz"),
                               reply_markup=kb.inline([[("🔄 Yana o'ynash", "g:crash")]]))
@@ -235,7 +241,7 @@ async def mines_open(c: CallbackQuery):
         return await c.answer()
     if i in s["bombs"]:
         SESS.pop(uid, None)
-        await finish(uid, "mines", s["stake"], 0)
+        win = await finish(uid, "mines", s["stake"], 0)
         return await c.message.edit_text(f"💥 Minaga tushdingiz! {s['stake']}⭐ yondi.", reply_markup=mines_board(s, reveal=True))
     s["open"].add(i)
     if len(s["open"]) == 25 - s["m"]:
@@ -253,7 +259,7 @@ async def mines_cash(c: CallbackQuery):
         return await c.answer("O'yin topilmadi")
     k = mines_mult(s["m"], len(s["open"]))
     win = round(s["stake"] * k, 2)
-    await finish(uid, "mines", s["stake"], win)
+    win = await finish(uid, "mines", s["stake"], win)
     await c.message.edit_text(f"🏆 Maydondan chiqdingiz!\n💎 Topilgan: {len(s['open'])}\nStavka: {s['stake']}⭐ → Yutuq: {win}⭐ (x{k})",
                               reply_markup=mines_board(s, reveal=True))
 
@@ -316,7 +322,7 @@ async def bj_end(msg: Message, uid, edit=False, blackjack=False):
             win, res = s["stake"], "🤝 PUSH — tikkan pulingiz qaytarildi"
         else:
             win, res = 0, "😞 Diler yutdi"
-    await finish(uid, "bj", s["stake"], win)
+    win = await finish(uid, "bj", s["stake"], win)
     text = bj_text(s, show=True) + f"\n\n{res}" + (f"\n💰 +{win:.2f}⭐" if win else "")
     again = kb.inline([[("🔄 Yana o'ynash", "g:bj")]])
     if edit:

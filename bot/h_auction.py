@@ -14,6 +14,11 @@ class A(StatesGroup):
     bid = State()
 
 
+def win_share():
+    """G'olib ulushi: komissiya yoqilgan bo'lsa bankdan fee_rate ushlanadi."""
+    return 1 - db.num("fee_rate") if db.flag("fee_win") else config.AUCTION_WIN_SHARE
+
+
 async def current():
     return await db.one("SELECT * FROM auctions WHERE active=1 ORDER BY id DESC LIMIT 1")
 
@@ -22,13 +27,13 @@ async def auction_text():
     a = await current()
     if not a or not a["last_bidder"]:
         return ("⭐ <b>AUKSION</b>\n\nHozir faol auksion yo'q.\n\n🎯 Boshlang'ich garovni qo'ying — auksionni siz boshlaysiz!\n"
-                f"🏆 G'olib bankning {int(config.AUCTION_WIN_SHARE * 100)}% ini oladi\n🔄 Auksion tugagach, keyingisi avtomatik boshlanadi\n\n"
+                f"🏆 G'olib bankning {int(win_share() * 100)}% ini oladi\n🔄 Auksion tugagach, keyingisi avtomatik boshlanadi\n\n"
                 "👇 Boshlash uchun tugmani bosing:")
     u = await db.get_user(a["last_bidder"])
     left = max(0, a["ends_at"] - db.now())
     return (f"⭐ <b>AUKSION #{a['id']}</b>\n\n🏦 Bank: {a['bank']:.2f}⭐\n👤 Oxirgi garov: {u['name'] if u else a['last_bidder']} — {a['last_bid']:.0f}⭐\n"
             f"📈 Keyingi garov: {a['last_bid'] + 1:.0f}⭐ dan {a['last_bid'] + config.AUCTION_MAX_STEP:.0f}⭐ gacha\n"
-            f"⏳ Tugashiga: {left // 60} daq {left % 60} soniya\n\n🏆 G'olib bankning {int(config.AUCTION_WIN_SHARE * 100)}% ini oladi")
+            f"⏳ Tugashiga: {left // 60} daq {left % 60} soniya\n\n🏆 G'olib bankning {int(win_share() * 100)}% ini oladi")
 
 
 def auction_kb():
@@ -103,10 +108,11 @@ async def watcher(bot: Bot):
             async with lock:
                 a = await current()
                 if a and a["last_bidder"] and a["ends_at"] <= db.now():
-                    prize = round(a["bank"] * config.AUCTION_WIN_SHARE, 2)
+                    prize = round(a["bank"] * win_share(), 2)
                     await db.execute("UPDATE auctions SET active=0, winner=? WHERE id=?", a["last_bidder"], a["id"])
                     await db.add(a["last_bidder"], "withdraw_bal", prize)
                     await db.add(a["last_bidder"], "profit", prize)
+                    await db.log_fee(a["last_bidder"], "auction", round(a["bank"] - prize, 2), f"#{a['id']}")
                     winner = a["last_bidder"]
                 else:
                     winner = None

@@ -27,6 +27,14 @@ def fmt(x):
     return f"{x:.2f}"
 
 
+def min_wd():
+    return int(db.num("min_withdraw"))
+
+
+def tr_fee():
+    return db.num("fee_rate") if db.flag("fee_transfer") else config.TRANSFER_FEE
+
+
 async def ensure_user(m_user, ref=None):
     u = await db.get_user(m_user.id)
     if u:
@@ -164,9 +172,12 @@ async def paid(m: Message, bot: Bot):
     amount = m.successful_payment.total_amount
     uid = m.from_user.id
     await ensure_user(m.from_user)
-    await db.add(uid, "game_bal", amount)
+    fee = db.fee_amount("deposit", amount)
+    await db.add(uid, "game_bal", amount - fee)
     await db.add(uid, "invest", amount)
-    await m.answer(f"✅ {amount} ⭐ Stars\nBalansingizga {amount}.00⭐ qo'shildi")
+    await db.log_fee(uid, "deposit", fee, "Stars")
+    await db.execute("INSERT INTO deposits (user_id, amount, created_at) VALUES (?,?,?)", uid, float(amount), db.now())
+    await m.answer(f"✅ {amount} ⭐ Stars\nBalansingizga {fmt(amount - fee)}⭐ qo'shildi" + (f" (komissiya {fmt(fee)}⭐)" if fee else ""))
     u = await db.get_user(uid)
     if u["ref1"]:
         bonus = round(amount * config.REF_DEPOSIT_PERCENT, 2)
@@ -211,52 +222,31 @@ async def nftdone(c: CallbackQuery, bot: Bot):
 @r.callback_query(F.data == "wd")
 async def wd(c: CallbackQuery, state: FSMContext):
     u = await db.get_user(c.from_user.id)
-    if u["withdraw_bal"] < config.MIN_WITHDRAW:
-        return await c.answer(f"❌ Minimal Stars yechish: {config.MIN_WITHDRAW}⭐\nYechish balansingiz: {fmt(u['withdraw_bal'])}", show_alert=True)
+    if u["withdraw_bal"] < min_wd():
+        return await c.answer(f"❌ Minimal Stars yechish: {min_wd()}⭐\nYechish balansingiz: {fmt(u['withdraw_bal'])}", show_alert=True)
     await state.set_state(S.wd_amount)
-    await c.message.answer(f"📤 Yechish balansingiz: {fmt(u['withdraw_bal'])}⭐\nQancha yechmoqchisiz? (kamida {config.MIN_WITHDRAW})", reply_markup=kb.CANCEL)
+    await c.message.answer(f"📤 Yechish balansingiz: {fmt(u['withdraw_bal'])}⭐\nQancha yechmoqchisiz? (kamida {min_wd()})", reply_markup=kb.CANCEL)
 
 
 @r.message(S.wd_amount)
 async def wd_amount(m: Message, state: FSMContext, bot: Bot):
-    if not (m.text or "").isdigit() or int(m.text) < config.MIN_WITHDRAW:
-        return await m.answer(f"❗ Kamida {config.MIN_WITHDRAW} kiriting.")
+    if not (m.text or "").isdigit() or int(m.text) < min_wd():
+        return await m.answer(f"❗ Kamida {min_wd()} kiriting.")
     amount = int(m.text)
     if not await db.take(m.from_user.id, "withdraw_bal", amount):
         return await m.answer("❌ Yechish balansingizda yetarli mablag' yo'q.")
     await state.clear()
-    wid = await db.val("INSERT INTO withdrawals (user_id, amount, status, created_at) VALUES (?,?,?,?) RETURNING id",
-                       m.from_user.id, amount, "pending", db.now())
-    await m.answer("✅ So'rovingiz adminga yuborildi. Tez orada ko'rib chiqiladi.")
+    fee = db.fee_amount("withdraw", amount)
+    wid = await db.val("INSERT INTO withdrawals (user_id, amount, status, created_at, fee) VALUES (?,?,?,?,?) RETURNING id",
+                       m.from_user.id, amount, "pending", db.now(), fee)
+    pay_note = f"\n💸 To'lanadi: {fmt(amount - fee)}⭐ (komissiya {fmt(fee)}⭐)" if fee else ""
+    await m.answer("✅ So'rovingiz adminga yuborildi. Tez orada ko'rib chiqiladi." + pay_note)
     for a in config.ADMIN_IDS:
         try:
-            await bot.send_message(a, f"📤 Yechish so'rovi #{wid}\n👤 {m.from_user.full_name} (<code>{m.from_user.id}</code>)\n⭐ {amount}",
+            await bot.send_message(a, f"📤 Yechish so'rovi #{wid}\n👤 {m.from_user.full_name} (<code>{m.from_user.id}</code>)\n⭐ {amount}" + pay_note,
                                    reply_markup=kb.inline([[("✅ To'landi", f"wdok:{wid}"), ("❌ Rad etish", f"wdno:{wid}")]]), parse_mode="HTML")
         except Exception:
             pass
-
-
-@r.callback_query(F.data.startswith("wdok:") | F.data.startswith("wdno:"))
-async def wd_decide(c: CallbackQuery, bot: Bot):
-    if c.from_user.id not in config.ADMIN_IDS:
-        return await c.answer("Ruxsat yo'q", show_alert=True)
-    ok = c.data.startswith("wdok:")
-    wid = int(c.data[5:])
-    w = await db.one("SELECT * FROM withdrawals WHERE id=?", wid)
-    if not w or w["status"] != "pending":
-        return await c.answer("Allaqachon ko'rib chiqilgan")
-    await db.execute("UPDATE withdrawals SET status=? WHERE id=?", "paid" if ok else "rejected", wid)
-    if ok:
-        await db.add(w["user_id"], "withdrawn", w["amount"])
-        msg = f"✅ {fmt(w['amount'])}⭐ yechish so'rovingiz to'landi!"
-    else:
-        await db.add(w["user_id"], "withdraw_bal", w["amount"])
-        msg = f"❌ {fmt(w['amount'])}⭐ yechish so'rovingiz rad etildi, mablag' qaytarildi."
-    try:
-        await bot.send_message(w["user_id"], msg)
-    except Exception:
-        pass
-    await c.message.edit_text(c.message.text + ("\n\n✅ To'landi" if ok else "\n\n❌ Rad etildi"))
 
 
 @r.callback_query(F.data == "tr")
@@ -264,7 +254,7 @@ async def tr(c: CallbackQuery, state: FSMContext):
     u = await db.get_user(c.from_user.id)
     await state.set_state(S.tr_id)
     await c.message.answer(f"💸 <b>PUL O'TKAZISH</b>\n\n👤 Pul yubormoqchi bo'lgan do'stingizning ID raqamini kiriting:\n\n"
-                           f"💳 O'yin balansingiz: {fmt(u['game_bal'])}⭐\n💰 Komissiya: 5%", reply_markup=kb.CANCEL, parse_mode="HTML")
+                           f"💳 O'yin balansingiz: {fmt(u['game_bal'])}⭐\n💰 Komissiya: {tr_fee() * 100:.0f}%", reply_markup=kb.CANCEL, parse_mode="HTML")
 
 
 @r.message(S.tr_id)
@@ -281,12 +271,13 @@ async def tr_amount(m: Message, state: FSMContext, bot: Bot):
     if not (m.text or "").isdigit() or int(m.text) < 1:
         return await m.answer("❗ Iltimos 1 dan katta son kiriting!")
     amount = int(m.text)
-    total = amount * (1 + config.TRANSFER_FEE)
+    total = round(amount * (1 + tr_fee()), 2)
     if not await db.take(m.from_user.id, "game_bal", total):
         return await m.answer(f"❌ Yetarli mablag' yo'q. Komissiya bilan kerak: {fmt(total)}⭐")
     to = (await state.get_data())["to"]
     await state.clear()
     await db.add(to, "game_bal", amount)
+    await db.log_fee(m.from_user.id, "transfer", round(total - amount, 2), f"→ {to}")
     await m.answer(f"✅ {amount}⭐ muvaffaqiyatli o'tkazildi (komissiya {fmt(total - amount)}⭐).")
     try:
         await bot.send_message(to, f"💸 {m.from_user.full_name} sizga {amount}⭐ o'tkazdi!")
@@ -542,15 +533,6 @@ async def broadcast(bot, m: Message, ids):
 # ---------------- ADMIN ----------------
 def is_admin(m):
     return m.from_user.id in config.ADMIN_IDS
-
-
-@r.message(Command("admin"))
-async def admin(m: Message):
-    if not is_admin(m):
-        return
-    await m.answer("👑 <b>Admin buyruqlari</b>\n\n/addbal ID miqdor [game|withdraw|ms] — balans qo'shish (manfiy ham bo'ladi)\n"
-                   "/newpromo KOD miqdor soni — promokod yaratish\n/reply ID matn — foydalanuvchiga javob\n"
-                   "/send — xabarga javob (reply) qilib yozsangiz, hammaga yuboriladi\n/user ID — foydalanuvchi ma'lumoti", parse_mode="HTML")
 
 
 @r.message(Command("addbal"))

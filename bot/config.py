@@ -21,3 +21,7 @@ AUCTION_WIN_SHARE = 0.90
 AUCTION_MAX_STEP = 10
 MS_RATE = 100                 # 100 MultiStars = 1 Stars
 MINER_LEVELS = 9              # narx = 100*L, soatiga 10*L MultiStars
+
+# Admin panel (Telegram Mini App) va uning API si
+PANEL_URL = os.getenv("PANEL_URL", "https://guild-auction-garden.lovable.app")          # Mini App manzili (https://...)
+PORT = int(os.getenv("PORT", "8080"))           # Railway o'zi beradi

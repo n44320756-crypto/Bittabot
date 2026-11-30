@@ -30,6 +30,12 @@ async def connect():
     for stmt in SCHEMA.format(pk=pk).split(";"):
         if stmt.strip():
             await execute(stmt)
+    for stmt in MIGRATIONS:
+        try:
+            await execute(stmt)
+        except Exception:
+            pass
+    await load_state()
 
 
 async def execute(q, *a):
@@ -86,8 +92,78 @@ CREATE TABLE IF NOT EXISTS promo_uses (code TEXT, user_id BIGINT, PRIMARY KEY (c
 CREATE TABLE IF NOT EXISTS cheques (code TEXT PRIMARY KEY, creator BIGINT, amount DOUBLE PRECISION, used_by BIGINT);
 CREATE TABLE IF NOT EXISTS withdrawals (id {pk}, user_id BIGINT, amount DOUBLE PRECISION, status TEXT, created_at BIGINT);
 CREATE TABLE IF NOT EXISTS auctions (id {pk}, bank DOUBLE PRECISION DEFAULT 0, last_bidder BIGINT, last_bid DOUBLE PRECISION DEFAULT 0, ends_at BIGINT, active INTEGER DEFAULT 1, winner BIGINT);
-CREATE TABLE IF NOT EXISTS game_log (id {pk}, user_id BIGINT, game TEXT, stake DOUBLE PRECISION, win DOUBLE PRECISION, created_at BIGINT)
+CREATE TABLE IF NOT EXISTS game_log (id {pk}, user_id BIGINT, game TEXT, stake DOUBLE PRECISION, win DOUBLE PRECISION, created_at BIGINT);
+CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS chats (id BIGINT PRIMARY KEY, title TEXT, type TEXT, username TEXT, members INTEGER DEFAULT 0, active INTEGER DEFAULT 1, is_admin INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0, added_by BIGINT, added_at BIGINT);
+CREATE TABLE IF NOT EXISTS commissions (id {pk}, user_id BIGINT, source TEXT, amount DOUBLE PRECISION, note TEXT, created_at BIGINT);
+CREATE TABLE IF NOT EXISTS deposits (id {pk}, user_id BIGINT, amount DOUBLE PRECISION, created_at BIGINT)
 """
+
+# Mavjud jadvallarga yangi ustunlar (bor bo'lsa xato jimgina o'tkazib yuboriladi)
+MIGRATIONS = [
+    "ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0",
+    "ALTER TABLE withdrawals ADD COLUMN fee DOUBLE PRECISION DEFAULT 0",
+]
+
+# ---------- sozlamalar, komissiya, ban ----------
+# Komissiya: egasi har bir foydadan fee_rate ulush oladi. Qaysi joydan olinishi fee_* bilan yoqiladi.
+DEFAULTS = {
+    "fee_rate": "0.15",
+    "fee_win": "1",        # o'yin va auksion yutug'idan
+    "fee_withdraw": "1",   # yechishdan
+    "fee_transfer": "1",   # o'tkazmadan
+    "fee_deposit": "0",    # to'ldirishdan
+    "min_withdraw": str(config.MIN_WITHDRAW),
+    "maintenance": "0",
+}
+SETTINGS = dict(DEFAULTS)
+BANNED = set()
+
+
+async def load_state():
+    SETTINGS.clear()
+    SETTINGS.update(DEFAULTS)
+    for row in await fetch("SELECT k, v FROM settings"):
+        if row["k"] in DEFAULTS:
+            SETTINGS[row["k"]] = row["v"]
+    BANNED.clear()
+    BANNED.update(r["id"] for r in await fetch("SELECT id FROM users WHERE banned=1"))
+
+
+def num(k) -> float:
+    try:
+        return float(SETTINGS[k])
+    except (KeyError, ValueError):
+        return float(DEFAULTS[k])
+
+
+def flag(k) -> bool:
+    return SETTINGS.get(k, "0") == "1"
+
+
+async def set_setting(k, v):
+    assert k in DEFAULTS
+    await execute("INSERT INTO settings (k, v) VALUES (?,?) ON CONFLICT (k) DO UPDATE SET v=excluded.v", k, str(v))
+    SETTINGS[k] = str(v)
+
+
+def fee_amount(source, base) -> float:
+    """Komissiya miqdori (yozmaydi). source: win | withdraw | transfer | deposit."""
+    if base <= 0 or not flag(f"fee_{source}"):
+        return 0.0
+    return round(base * num("fee_rate"), 2)
+
+
+async def log_fee(uid, source, amount, note=""):
+    if amount and amount > 0:
+        await execute("INSERT INTO commissions (user_id, source, amount, note, created_at) VALUES (?,?,?,?,?)",
+                      uid, source, float(amount), note, now())
+
+
+async def set_banned(uid, banned: bool):
+    await execute("UPDATE users SET banned=? WHERE id=?", 1 if banned else 0, uid)
+    (BANNED.add if banned else BANNED.discard)(uid)
+
 
 
 # ---------- foydalanuvchi yordamchilari ----------
