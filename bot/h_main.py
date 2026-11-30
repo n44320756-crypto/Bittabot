@@ -240,6 +240,12 @@ async def wd_amount(m: Message, state: FSMContext, bot: Bot):
     wid = await db.val("INSERT INTO withdrawals (user_id, amount, status, created_at, fee) VALUES (?,?,?,?,?) RETURNING id",
                        m.from_user.id, amount, "pending", db.now(), fee)
     pay_note = f"\n💸 To'lanadi: {fmt(amount - fee)}⭐ (komissiya {fmt(fee)}⭐)" if fee else ""
+    from . import services
+    auto = await services.auto_pay_withdrawal(bot, wid, m.from_user.username)
+    if auto is True:
+        return
+    if auto:
+        pay_note += f"\n⚠️ Avto-to'lov: {auto}"
     await m.answer("✅ So'rovingiz adminga yuborildi. Tez orada ko'rib chiqiladi." + pay_note)
     for a in config.ADMIN_IDS:
         try:
