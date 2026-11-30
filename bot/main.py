@@ -13,6 +13,7 @@ from .h_clan import r as clan_r
 from .h_market import r as market_r
 from .h_games import r as games_r
 from .h_pvp import r as pvp_r
+from .h_shop import r as shop_r
 
 
 async def start_api(bot: Bot):
@@ -37,7 +38,7 @@ async def run():
     dp.message.outer_middleware(Guard())
     dp.callback_query.outer_middleware(Guard())
     # Admin routeri birinchi; menyu tugmalari har qanday holatda ishlashi uchun asosiy routerlar ketidan
-    dp.include_routers(chat_r, admin_r, auction_r, clan_r, market_r, pvp_r, games_r, main_r)
+    dp.include_routers(chat_r, admin_r, auction_r, clan_r, market_r, shop_r, pvp_r, games_r, main_r)
     asyncio.create_task(watcher(bot))
     await start_api(bot)
     await bot.delete_webhook(drop_pending_updates=False)
