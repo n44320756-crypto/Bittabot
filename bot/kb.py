@@ -45,10 +45,9 @@ DEPOSIT = inline([
 ])
 
 GAMES = inline([
-    [("🎫 Lotareya PvP", "pvp"), ("🕵️ Mafiya PvP", "pvp")],
-    [("🃏 Blackjack 21 PvP", "pvp")],
-    [("✊ Tosh–Qaychi–Qog'oz PvP", "pvp")],
-    [("🃏 Blackjack 21 (Bot bilan)", "g:bj")],
+    [("🎫 Lotareya PvP", "pv:lot"), ("🕵️ Mafiya PvP", "pv:maf")],
+    [("🃏 Blackjack 21 PvP", "bjm")],
+    [("✊ Tosh–Qaychi–Qog'oz PvP", "rps")],
     [("🎰 Slot", "g:slot"), ("🔒 Sandiq", "g:chest")],
     [("🎡 Ruletka 5⭐", "g:rl5"), ("🎡 Ruletka 50⭐", "g:rl50")],
     [("🥤 Stakanlar", "g:cups")],
