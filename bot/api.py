@@ -10,6 +10,7 @@ import hmac
 import json
 import logging
 import time
+from pathlib import Path
 from urllib.parse import parse_qsl
 
 from aiohttp import web
@@ -17,6 +18,8 @@ from aiohttp import web
 from . import config, db, services
 
 MAX_AGE = 24 * 3600
+# Yig'ilgan admin panel (Mini App) fayllari: `bun run build:railway` shu papkaga yozadi.
+PANEL_DIR = (Path(__file__).resolve().parent.parent / "panel").resolve()
 CORS = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
@@ -54,8 +57,8 @@ def err(message, status=400):
 async def guard(request: web.Request, handler):
     if request.method == "OPTIONS":
         return web.Response(status=204, headers=CORS)
-    if request.path == "/":
-        return ok({"service": "bittabot-admin"})
+    if not request.path.startswith("/api/"):
+        return await handler(request)      # panel fayllari ochiq; ma'lumot faqat /api/ ortida
     auth = request.headers.get("Authorization", "")
     uid = verify_init_data(auth[4:]) if auth.startswith("tma ") else None
     if uid is None:
@@ -325,11 +328,24 @@ async def settings_update(request):
     return ok(dict(db.SETTINGS))
 
 
+async def panel(request):
+    """Admin panel (Mini App) fayllarini beradi; noma'lum yo'llar uchun panelning bosh sahifasi."""
+    if request.path == "/healthz":
+        return ok({"service": "bittabot-admin"})
+    f = (PANEL_DIR / request.match_info.get("tail", "")).resolve()
+    if f.is_file() and f.is_relative_to(PANEL_DIR):
+        cache = "public, max-age=31536000, immutable" if "assets" in f.relative_to(PANEL_DIR).parts else "no-cache"
+        return web.FileResponse(f, headers={"Cache-Control": cache})
+    index = PANEL_DIR / "index.html"
+    if request.path.startswith("/assets/") or not index.is_file():
+        return web.Response(status=404, text="Topilmadi")
+    return web.FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+
 def build(bot) -> web.Application:
     app = web.Application(middlewares=[guard])
     app["bot"] = bot
     g, p = app.router.add_get, app.router.add_post
-    g("/", me)
     g("/api/me", me)
     g("/api/stats", stats)
     g("/api/users", users)
@@ -349,4 +365,5 @@ def build(bot) -> web.Application:
     g("/api/settings", settings)
     p("/api/settings", settings_update)
     app.router.add_route("OPTIONS", "/{tail:.*}", me)
+    g("/{tail:.*}", panel)
     return app

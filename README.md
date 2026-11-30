@@ -27,7 +27,7 @@ Telegram Stars bilan ishlaydigan auksion va o'yinlar boti (aiogram 3, Python 3.1
 | `CHANNEL_URL` | yo'q | Auksion kanali havolasi |
 | `GROUP_URL` | yo'q | Guruh havolasi |
 | `AUCTION_CHANNEL_ID` | yo'q | Auksion natijalari e'lon qilinadigan kanal ID (bot admin bo'lishi kerak) |
-| `PANEL_URL` | yo'q | Admin Mini App manzili (standart qiymati kodda) |
+| `PANEL_URL` | yo'q | Admin Mini App manzili (standart: shu servisning Railway domeni) |
 | `DAILY_REF_REQ` | yo'q | Kunlik bonus uchun 24 soatda kerakli referal soni (standart 10) |
 
 ## Railway'ga joylash
@@ -42,7 +42,7 @@ BOT_TOKEN=... ADMIN_IDS=123 python -m bot.main
 ```
 
 ## Admin panel uchun Railway sozlamasi
-Mini App botga HTTP orqali ulanadi, shuning uchun bot servisiga ochiq manzil kerak: Railway → servis → Settings → Networking → **Generate Domain**. Bot `PORT` portida tinglaydi.
+Admin panel (`panel/` papkasi) ham, uning API si (`/api/...`) ham shu bot servisidan beriladi, shuning uchun servisga ochiq manzil kerak: Railway → servis → Settings → Networking → **Generate Domain**. Bot `PORT` portida tinglaydi.
 
 ## Testlar
 ```bash

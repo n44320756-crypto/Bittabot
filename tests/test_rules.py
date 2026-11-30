@@ -106,6 +106,17 @@ class Rules(unittest.IsolatedAsyncioTestCase):
             res = await c.post("/api/users/1", headers=h, json={"action": "balance", "kind": "game", "amount": 50})
             self.assertEqual(await self.bal(), 50)
 
+    async def test_panel_files_are_served_by_the_bot(self):
+        async with TestClient(TestServer(api.build(FakeBot()))) as c:
+            for path in ("/", "/users/5", "/settings"):                 # panel sahifalari: parolsiz ochiladi
+                res = await c.get(path)
+                self.assertEqual(res.status, 200, path)
+                self.assertIn("Bittabot Admin", await res.text())
+            self.assertEqual((await c.get("/assets/yoq.js")).status, 404)
+            res = await c.get("/%2e%2e/bot/config.py")                   # papkadan tashqariga chiqib bo'lmaydi
+            self.assertNotIn("BOT_TOKEN", await res.text())
+            self.assertEqual((await c.get("/api/stats")).status, 401)    # ma'lumot baribir faqat adminga
+
 
 if __name__ == "__main__":
     unittest.main()
