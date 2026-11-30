@@ -20,9 +20,9 @@ class G(StatesGroup):
     stake = State()
 
 
-async def finish(uid, game, stake, win):
+async def finish(uid, game, stake, win, fee=True):
     """Yutuqni yozadi va komissiyadan keyingi sof yutuqni qaytaradi."""
-    if win > stake:
+    if fee and win > stake:
         fee = db.fee_amount("win", win - stake)
         win = round(win - fee, 2)
         await db.log_fee(uid, "win", fee, game)
@@ -39,14 +39,11 @@ async def games(m: Message, state: FSMContext):
     from .h_main import ensure_user
     await state.clear()
     u, _ = await ensure_user(m.from_user)
-    await m.answer("🎮 <b>GAME ZONE — OMAD SINOV MAYDONI!</b> 🔥\n\n🎰 Oddiy o'yinlar: Blackjack (Bot bilan), Slot, Sandiq, Ruletka, Stakanlar, "
+    await m.answer("🎮 <b>GAME ZONE — OMAD SINOV MAYDONI!</b> 🔥\n\n⚔️ PvP: Lotareya, Mafiya, Blackjack 21, Tosh–Qaychi–Qog'oz — raqibingni yeng, bankning 90% ini ol!\n🎰 Oddiy o'yinlar: Blackjack, Slot, Sandiq, Ruletka, Stakanlar, "
                    "Treydirlik, Xazina qidirish, Minalar maydoni, Crash — omadingni sina!\n\n🏆 Yutganing — darhol O'yin balansingga tushadi.\n\n"
                    f"💰 Sizning o'yin balansingiz: {u['game_bal']:.2f}⭐\n\n👇 O'yinni tanla va boshlaymiz!", reply_markup=kb.GAMES, parse_mode="HTML")
 
 
-@r.callback_query(F.data == "pvp")
-async def pvp(c: CallbackQuery):
-    await c.answer("⏳ PvP o'yinlar tez orada guruhimizda ishga tushadi!", show_alert=True)
 
 
 @r.callback_query(F.data.in_({"g:rl5", "g:rl50"}))
@@ -268,6 +265,12 @@ async def mines_cash(c: CallbackQuery):
 BJ_KB = kb.inline([[("🃏 Karta olish", "bjh"), ("✋ To'xtash", "bjs")]])
 
 
+def new_deck():
+    d = [v for v in ["A", 2, 3, 4, 5, 6, 7, 8, 9, 10, "J", "Q", "K"] for _ in range(4)]
+    rng.shuffle(d)
+    return d
+
+
 def score(cards):
     t = sum(10 if c in ("J", "Q", "K") else 11 if c == "A" else c for c in cards)
     aces = cards.count("A")
@@ -306,25 +309,28 @@ async def bj_stand(c: CallbackQuery):
 async def bj_end(msg: Message, uid, edit=False, blackjack=False):
     s = SESS.pop(uid)
     p = score(s["p"])
+    st, k = s["stake"], 1.8   # bank = 2 x garov, g'olib 90% ini oladi
+    w = bj_ = ch = False
     if blackjack:
-        win, res = s["stake"] * 2.5, "🔥 BLACKJACK! Darhol g'alaba!"
+        win, res, w, bj_ = st * k, "🔥 BLACKJACK! Darhol g'alaba!", True, True
     elif p > 21:
         win, res = 0, "💥 BUST — 21 dan oshdingiz!"
     elif len(s["p"]) >= 5:
-        win, res = s["stake"] * 2, "👑 5-kartalik CHARLIE — avtomatik g'alaba!"
+        win, res, w, ch = st * k, "👑 5-kartalik CHARLIE — avtomatik g'alaba!", True, True
     else:
         while score(s["d"]) < 17:
             s["d"].append(s["deck"].pop())
         d = score(s["d"])
         if d > 21 or p > d:
-            win, res = s["stake"] * 2, "🎉 Siz yutdingiz!"
+            win, res, w = st * k, "🎉 Siz yutdingiz!", True
         elif p == d:
-            win, res = s["stake"], "🤝 PUSH — tikkan pulingiz qaytarildi"
+            win, res = st, "🤝 PUSH — garovingiz qaytarildi"
         else:
-            win, res = 0, "😞 Diler yutdi"
-    win = await finish(uid, "bj", s["stake"], win)
+            win, res = 0, "😞 Bot yutdi"
+    win = await finish(uid, "bj", st, win, fee=False)
+    await db.stat(uid, "bj", w, bj_, ch)
     text = bj_text(s, show=True) + f"\n\n{res}" + (f"\n💰 +{win:.2f}⭐" if win else "")
-    again = kb.inline([[("🔄 Yana o'ynash", "g:bj")]])
+    again = kb.inline([[("🔄 Yana o'ynash", "bj:solo")], [("↩️ Blackjackga qaytish", "bjm")]])
     if edit:
         await msg.edit_text(text, reply_markup=again, parse_mode="HTML")
     else:
