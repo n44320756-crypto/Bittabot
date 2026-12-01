@@ -45,6 +45,8 @@ async def auction(m: Message, state: FSMContext):
     from .h_main import ensure_user
     await state.clear()
     await ensure_user(m.from_user)
+    from .media import banner
+    await banner(m, "auction")
     await m.answer(await auction_text(), reply_markup=auction_kb(), parse_mode="HTML")
 
 

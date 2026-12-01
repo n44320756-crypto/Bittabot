@@ -16,7 +16,12 @@ Telegram Stars bilan ishlaydigan auksion va o'yinlar boti (aiogram 3, Python 3.1
 Do'kon menyusidagi **📱 Mini App** tugmasi `PANEL_URL/app` ni ochadi:
 - **O'yinlar** — 🪙 Tanga (x1.9), 🎲 Kubik (1–3/4–6 x1.9, aniq son x5), 🎰 Slot (x10, 💎💎💎 x20, juftlik x1.5). O'yin balansidan, yutuqdan odatiy komissiya olinadi.
 - **Do'kon** — ⭐ Telegram Stars (50/100/250/500/1000), 💎 Premium, 🎮 o'yin donatlari. To'lov yechish balansidan, StarsTG orqali avtomatik.
-- **Buyurtmalarim** — oxirgi 30 ta buyurtma holati.
+- **Do'kon (qo'shimcha)** — 🎁 gift card kodlari, 📶 eSIM, 📱 Telegram uchun virtual raqamlar. Kod / o'rnatish ma'lumoti / raqam va SMS kod botga xabar bo'lib keladi va «Buyurtmalarim»da saqlanadi. Berilgan raqam uchun to'lov qaytarilmaydi.
+- **Buyurtmalarim** — oxirgi 30 ta buyurtma holati va yetkazilgan ma'lumot.
+- **Admin → Kanallar** — majburiy obuna kanallari (bot kanalda admin bo'lishi kerak). Ro'yxat bo'sh bo'lsa obuna talab qilinmaydi.
+- **Admin → To'lovlar** — to'ldirishlar, kutilayotgan yechish so'rovlarini tasdiqlash / rad etish.
+
+Bot menyularida (Bosh menyu, Auksion, Kabinet, O'yinlar, Market, Do'kon) banner-rasmlar chiqadi; Admin → Do'kon ichida o'chiriladi. Rasmlar: `bot/webapp/img/`.
 - **Admin** (faqat `ADMIN_IDS`) — StarsTG balansi, sotuvlar, narx ustamasi, do'kon va avto-yechishni yoqish/o'chirish.
 
 ## Admin

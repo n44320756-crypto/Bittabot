@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS shop_orders (id {pk}, user_id BIGINT, kind TEXT, item
 CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS chats (id BIGINT PRIMARY KEY, title TEXT, type TEXT, username TEXT, members INTEGER DEFAULT 0, active INTEGER DEFAULT 1, is_admin INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0, added_by BIGINT, added_at BIGINT);
 CREATE TABLE IF NOT EXISTS commissions (id {pk}, user_id BIGINT, source TEXT, amount DOUBLE PRECISION, note TEXT, created_at BIGINT);
+CREATE TABLE IF NOT EXISTS channels (chat_id TEXT PRIMARY KEY, title TEXT, url TEXT, added_at BIGINT);
 CREATE TABLE IF NOT EXISTS deposits (id {pk}, user_id BIGINT, amount DOUBLE PRECISION, created_at BIGINT);
 CREATE TABLE IF NOT EXISTS game_stats (user_id BIGINT, game TEXT, games INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, bj INTEGER DEFAULT 0, charlie INTEGER DEFAULT 0, PRIMARY KEY (user_id, game))
 """
@@ -107,6 +108,7 @@ CREATE TABLE IF NOT EXISTS game_stats (user_id BIGINT, game TEXT, games INTEGER 
 MIGRATIONS = [
     "ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0",
     "ALTER TABLE withdrawals ADD COLUMN fee DOUBLE PRECISION DEFAULT 0",
+    "ALTER TABLE shop_orders ADD COLUMN result TEXT",   # yetkazilgan mahsulot (kod, eSIM, raqam) — JSON
     # tezlik uchun indekslar
     "CREATE INDEX IF NOT EXISTS ix_users_ref1 ON users (ref1)",
     "CREATE INDEX IF NOT EXISTS ix_game_log_user ON game_log (user_id)",
@@ -131,10 +133,12 @@ DEFAULTS = {
     "maintenance": "0",
     "auto_withdraw_off": "0",
     "shop_off": "0",
+    "banners_off": "0",     # bot menyularidagi banner-rasmlar
     "shop_markup": "1.15",  # do'kon narxi = tannarx (Stars) x shu koeffitsient
 }
 SETTINGS = dict(DEFAULTS)
 BANNED = set()
+CHANNELS = []          # majburiy obuna kanallari: [{chat_id, title, url}]
 
 
 async def load_state():
@@ -143,8 +147,13 @@ async def load_state():
     for row in await fetch("SELECT k, v FROM settings"):
         if row["k"] in DEFAULTS:
             SETTINGS[row["k"]] = row["v"]
+    await load_channels()
     BANNED.clear()
     BANNED.update(r["id"] for r in await fetch("SELECT id FROM users WHERE banned=1"))
+
+
+async def load_channels():
+    CHANNELS[:] = [dict(r) for r in await fetch("SELECT chat_id, title, url FROM channels ORDER BY added_at")]
 
 
 def num(k) -> float:

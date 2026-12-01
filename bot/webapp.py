@@ -1,12 +1,14 @@
 """Foydalanuvchilar uchun Mini App (/app): o'yinlar, do'kon, buyurtmalar va adminlar uchun do'kon boshqaruvi.
 API: /wapi/... — har so'rov Telegram initData bilan (Authorization: tma <initData>)."""
+import json
 import logging
 import random
+import time
 from pathlib import Path
 
 from aiohttp import web
 
-from . import config, db, starstg
+from . import config, db, services, starstg
 from .api import verify_init_data
 
 APP_DIR = (Path(__file__).resolve().parent / "webapp").resolve()
@@ -60,6 +62,8 @@ async def guard(request, handler):
     request["uid"] = uid
     try:
         return await handler(request)
+    except web.HTTPForbidden:
+        return err("forbidden", 403)
     except (ValueError, KeyError, TypeError) as e:
         return err(f"bad_request: {e}")
     except Exception:
@@ -138,13 +142,81 @@ async def game_items(request):
     return ok({"needs_server": bool(g.get("needs_server")), "notes": g.get("notes"), "items": items})
 
 
+_TTL = {}
+
+
+async def cached(key, ttl, path):
+    """StarsTG GET javobini qisqa muddat keshlaydi (narx va zaxira tez o'zgaradi)."""
+    hit = _TTL.get(key)
+    if hit and hit[0] > time.time():
+        return 200, hit[1]
+    st, d = await starstg.call("GET", path)
+    if st == 200:
+        _TTL[key] = (time.time() + ttl, d)
+    return st, d
+
+
+async def giftcards(request):
+    if not _shop_open():
+        return err("Do'kon vaqtincha yopiq", 503)
+    st, d = await cached("gc", 600, "/v1/giftcards")
+    if st != 200:
+        return err("Gift cardlar hozir mavjud emas", 503)
+    return ok([{"id": g["category_id"], "name": g.get("name") or g["category_id"], "notes": g.get("notes")} for g in d.get("giftcards") or []])
+
+
+async def giftcard_items(request):
+    from . import h_shop
+    cat = request.match_info["cat"]
+    st, d = await cached(f"gc:{cat}", 60, f"/v1/giftcards/{cat}/catalogue")
+    if st != 200:
+        return err("Bu brend hozir mavjud emas", 404)
+    return ok([{"card_id": x["card_id"], "name": x.get("name") or x["card_id"], "stock": x.get("stock", 0),
+                "price": await h_shop.to_stars(float(x["price_usdt"]))}
+               for x in d.get("denominations") or [] if (x.get("stock") or 0) >= max(1, x.get("min_quantity") or 1)])
+
+
+async def numbers(request):
+    from . import h_shop
+    if not _shop_open():
+        return err("Do'kon vaqtincha yopiq", 503)
+    st, d = await cached("num", 60, "/v1/numbers?in_stock=1")
+    if st != 200:
+        return err("Raqamlar hozir mavjud emas", 503)
+    return ok({"timeout_min": d.get("code_timeout_min"),
+               "countries": [{"country": x["country"], "name": x.get("name") or x["country"], "flag": x.get("flag") or "", "stock": x.get("stock", 0),
+                              "price": await h_shop.to_stars(float(x["price_usdt"]))} for x in d.get("countries") or [] if (x.get("stock") or 0) > 0]})
+
+
+async def esim(request):
+    from . import h_shop
+    if not _shop_open():
+        return err("Do'kon vaqtincha yopiq", 503)
+    st, d = await cached("esim", 600, "/v1/esim/countries")
+    if st != 200:
+        return err("eSIM hozir mavjud emas", 503)
+    return ok([{"code": x["code"], "name": x.get("name") or x["code"], "flag": x.get("flag") or "🌍",
+                "from": await h_shop.to_stars(float(x.get("from_price_usdt") or 0))} for x in d.get("destinations") or []])
+
+
+async def esim_packages(request):
+    from . import h_shop
+    code = request.match_info["code"]
+    st, d = await cached(f"esim:{code}", 300, f"/v1/esim/countries/{code}/packages")
+    if st != 200:
+        return err("Bu yo'nalish hozir mavjud emas", 404)
+    return ok([{"package_id": x["package_id"], "name": x.get("name") or x["package_id"], "days": x.get("days"), "data_gb": x.get("data_gb"),
+                "unlimited": bool(x.get("unlimited")), "voice": x.get("type") == "data_voice_sms",
+                "price": await h_shop.to_stars(float(x["price_usdt"]))} for x in d.get("packages") or []])
+
+
 async def buy(request):
     from . import h_shop
     if not _shop_open():
         return err("Do'kon vaqtincha yopiq", 503)
     b = await jbody(request)
     kind, target = b["kind"], str(b.get("target", "")).strip().lstrip("@")
-    if not target or " " in target or len(target) > 64:
+    if kind in ("stars", "premium", "game") and (not target or " " in target or len(target) > 64):
         raise ValueError("oluvchi noto'g'ri")
     if kind == "stars":
         n = int(b["item"])
@@ -166,6 +238,36 @@ async def buy(request):
         d = {"kind": "game", "game": code, "item": x["name"], "usdt": float(x["price_usdt"]),
              "price": await h_shop.to_stars(float(x["price_usdt"])), "target": target,
              "server": str(b.get("server") or "").strip() or None}
+    elif kind == "giftcard":
+        cat = str(b["category"])
+        st, d0 = await starstg.call("GET", f"/v1/giftcards/{cat}/catalogue")      # narx va zaxira — keshsiz, xarid oldidan
+        x = next((x for x in (d0.get("denominations") or []) if x["card_id"] == b["card_id"]), None)
+        if st != 200 or not x:
+            raise ValueError("nominal topilmadi")
+        if (x.get("stock") or 0) < 1:
+            return err("Bu nominal tugagan")
+        usdt = float(x["price_usdt"])
+        d = {"kind": "giftcard", "category": cat, "card_id": x["card_id"], "item": f"{cat}: {x.get('name') or x['card_id']}"[:120],
+             "target": "kod", "usdt": usdt, "price": await h_shop.to_stars(usdt)}
+    elif kind == "esim":
+        code = str(b["code"])
+        st, d0 = await starstg.call("GET", f"/v1/esim/countries/{code}/packages")
+        x = next((x for x in (d0.get("packages") or []) if x["package_id"] == b["package_id"]), None)
+        if st != 200 or not x:
+            raise ValueError("paket topilmadi")
+        usdt = float(x["price_usdt"])
+        dest = (d0.get("destination") or {}).get("name") or code
+        d = {"kind": "esim", "package_id": x["package_id"], "item": f"{dest}: {x.get('name') or x['package_id']}"[:120],
+             "target": "eSIM", "usdt": usdt, "price": await h_shop.to_stars(usdt)}
+    elif kind == "number":
+        country = str(b["country"])
+        st, d0 = await starstg.call("GET", "/v1/numbers?in_stock=1")
+        x = next((x for x in (d0.get("countries") or []) if x["country"] == country), None)
+        if st != 200 or not x or (x.get("stock") or 0) < 1:
+            return err("Bu davlat raqamlari tugagan")
+        usdt = float(x["price_usdt"])
+        d = {"kind": "number", "country": country, "item": f"{x.get('flag') or ''} {x.get('name') or country}".strip()[:120],
+             "target": "raqam", "usdt": usdt, "price": await h_shop.to_stars(usdt)}
     else:
         raise ValueError("tur noto'g'ri")
     oid, text = await h_shop.submit(request.app["bot"], request["uid"], d)
@@ -175,13 +277,22 @@ async def buy(request):
     return ok({"id": oid, "status": row["status"] if row else "processing", "message": text})
 
 
+def _with_result(row):
+    r = dict(row)
+    try:
+        r["result"] = json.loads(r["result"]) if r.get("result") else None
+    except (ValueError, TypeError):
+        r["result"] = None
+    return r
+
+
 async def orders(request):
-    rows = await db.fetch("SELECT id, kind, item, target, price, status, created_at FROM shop_orders WHERE user_id=? ORDER BY id DESC LIMIT 30",
+    rows = await db.fetch("SELECT id, kind, item, target, price, status, created_at, result FROM shop_orders WHERE user_id=? ORDER BY id DESC LIMIT 30",
                           request["uid"])
-    return ok([dict(r) for r in rows])
+    return ok([_with_result(r) for r in rows])
 
 
-ADMIN_KEYS = ("shop_markup", "shop_off", "auto_withdraw_off")
+ADMIN_KEYS = ("shop_markup", "shop_off", "auto_withdraw_off", "banners_off")
 
 
 async def admin(request):
@@ -207,7 +318,75 @@ async def admin(request):
     return ok({"starstg": bal if st == 200 else None, "starstg_on": starstg.enabled(),
                "total": dict(total), "today": dict(today), "recent": [dict(r) for r in recent],
                "shop_markup": db.num("shop_markup"), "shop_off": db.flag("shop_off"),
-               "auto_withdraw_off": db.flag("auto_withdraw_off")})
+               "auto_withdraw_off": db.flag("auto_withdraw_off"), "banners_off": db.flag("banners_off")})
+
+
+def _admin_only(request):
+    if request["uid"] not in config.ADMIN_IDS:
+        raise web.HTTPForbidden()
+
+
+def channel_ref(text: str) -> str:
+    """Admin yozgan kanalni Telegram chat_id ko'rinishiga keltiradi: @nom, t.me/nom yoki -100... ID."""
+    t = str(text or "").strip()
+    for pre in ("https://t.me/", "http://t.me/", "t.me/"):
+        if t.lower().startswith(pre):
+            t = t[len(pre):]
+    t = t.strip("/ ")
+    if not t or " " in t or t.startswith("+"):
+        raise ValueError("kanal @username yoki ID bo'lishi kerak")
+    if t.lstrip("-").isdigit():
+        return t
+    return "@" + t.lstrip("@")
+
+
+async def admin_channels(request):
+    _admin_only(request)
+    note = None
+    if request.method == "POST":
+        b = await jbody(request)
+        bot = request.app["bot"]
+        if b.get("action") == "remove":
+            await db.execute("DELETE FROM channels WHERE chat_id=?", str(b["chat_id"]))
+        else:
+            ref = channel_ref(b.get("chat"))
+            try:
+                chat = await bot.get_chat(ref)
+            except Exception:
+                return err("Kanal topilmadi. Botni kanalga admin qilib qo'shing va qayta urining.")
+            url = f"https://t.me/{chat.username}" if chat.username else (chat.invite_link or "")
+            if not url:
+                try:
+                    url = await bot.export_chat_invite_link(chat.id)
+                except Exception:
+                    return err("Yopiq kanal uchun bot admin bo'lishi va havola yarata olishi kerak.")
+            try:
+                me = await bot.get_chat_member(chat.id, bot.id)
+                if me.status not in ("administrator", "creator"):
+                    note = "Bot bu kanalda admin emas — a'zolikni tekshira olmaydi. Botni admin qiling."
+            except Exception:
+                note = "Bot bu kanalda admin emas — a'zolikni tekshira olmaydi. Botni admin qiling."
+            await db.execute("DELETE FROM channels WHERE chat_id=?", str(chat.id))
+            await db.execute("INSERT INTO channels (chat_id, title, url, added_at) VALUES (?,?,?,?)", str(chat.id), chat.title or ref, url, db.now())
+        await db.load_channels()
+    return ok({"channels": list(db.CHANNELS), "note": note})
+
+
+async def admin_payments(request):
+    _admin_only(request)
+    if request.method == "POST":
+        b = await jbody(request)
+        if await services.decide_withdrawal(request.app["bot"], int(b["id"]), bool(b["ok"])) is None:
+            return err("So'rov allaqachon ko'rib chiqilgan")
+    t0 = db.now() - 86400
+    dep = "SELECT COUNT(*) AS n, COALESCE(SUM(amount),0) AS s FROM deposits"
+    wd = "SELECT COUNT(*) AS n, COALESCE(SUM(amount),0) AS s FROM withdrawals WHERE status='paid'"
+    deposits = await db.fetch("SELECT d.id, d.user_id, d.amount, d.created_at, u.name FROM deposits d LEFT JOIN users u ON u.id=d.user_id ORDER BY d.id DESC LIMIT 30")
+    pending = await db.fetch("SELECT w.id, w.user_id, w.amount, w.fee, w.created_at, u.name FROM withdrawals w LEFT JOIN users u ON u.id=w.user_id "
+                             "WHERE w.status='pending' ORDER BY w.id LIMIT 50")
+    return ok({"dep_total": dict(await db.one(dep)), "dep_today": dict(await db.one(dep + " WHERE created_at>?", t0)),
+               "wd_total": dict(await db.one(wd)), "wd_today": dict(await db.one(wd + " AND created_at>?", t0)),
+               "deposits": [dict(r) for r in deposits], "pending": [dict(r) for r in pending]})
 
 
 async def page(request):
@@ -228,6 +407,15 @@ def mount(app: web.Application):
     g("/wapi/games/{code}", game_items)
     p("/wapi/buy", buy)
     g("/wapi/orders", orders)
+    g("/wapi/giftcards", giftcards)
+    g("/wapi/giftcards/{cat}", giftcard_items)
+    g("/wapi/numbers", numbers)
+    g("/wapi/esim", esim)
+    g("/wapi/esim/{code}", esim_packages)
+    g("/wapi/admin/channels", admin_channels)
+    p("/wapi/admin/channels", admin_channels)
+    g("/wapi/admin/payments", admin_payments)
+    p("/wapi/admin/payments", admin_payments)
     g("/wapi/admin", admin)
     p("/wapi/admin", admin)
     g("/app", page)

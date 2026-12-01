@@ -39,6 +39,8 @@ async def games(m: Message, state: FSMContext):
     from .h_main import ensure_user
     await state.clear()
     u, _ = await ensure_user(m.from_user)
+    from .media import banner
+    await banner(m, "games")
     await m.answer("🎮 <b>GAME ZONE — OMAD SINOV MAYDONI!</b> 🔥\n\n⚔️ PvP: Lotareya, Mafiya, Blackjack 21, Tosh–Qaychi–Qog'oz — raqibingni yeng, bankning 90% ini ol!\n🎰 Oddiy o'yinlar: Blackjack, Slot, Sandiq, Ruletka, Stakanlar, "
                    "Treydirlik, Xazina qidirish, Minalar maydoni, Crash — omadingni sina!\n\n🏆 Yutganing — darhol O'yin balansingga tushadi.\n\n"
                    f"💰 Sizning o'yin balansingiz: {u['game_bal']:.2f}⭐\n\n👇 O'yinni tanla va boshlaymiz!", reply_markup=kb.GAMES, parse_mode="HTML")

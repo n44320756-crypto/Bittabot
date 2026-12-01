@@ -71,6 +71,8 @@ async def start(m: Message, command: CommandObject, state: FSMContext, bot: Bot)
     u, new = await ensure_user(m.from_user, ref)
     if new and u["ref1"]:
         await reward_refs(bot, m.from_user.id)
+    from .media import banner
+    await banner(m, "main")
     await m.answer(texts.WELCOME.format(name=m.from_user.full_name), reply_markup=kb.MAIN, parse_mode="HTML")
     if arg.startswith("chk_"):
         await redeem_cheque(m, arg[4:])
@@ -123,6 +125,8 @@ async def kabinet_text(uid):
 async def kabinet(m: Message, state: FSMContext):
     await state.clear()
     await ensure_user(m.from_user)
+    from .media import banner
+    await banner(m, "cabinet")
     await m.answer(await kabinet_text(m.from_user.id), reply_markup=kb.KABINET, parse_mode="HTML")
 
 

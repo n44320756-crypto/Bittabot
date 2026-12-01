@@ -1,6 +1,8 @@
 """🛍 Do'kon: Telegram Premium va o'yin donatlari (StarsTG API orqali).
 To'lov foydalanuvchining yechish balansidan (⭐). Narx = jonli USDT tannarx / usdt_per_star x shop_markup."""
 import asyncio
+import html
+import json
 import math
 
 from aiogram import Router, F, Bot
@@ -59,6 +61,8 @@ SHOP_KB = InlineKeyboardMarkup(inline_keyboard=[
 async def shop(m: Message, state: FSMContext):
     await state.clear()
     u = await db.get_user(m.from_user.id)
+    from .media import banner
+    await banner(m, "shop")
     await m.answer("🛍 <b>DO'KON</b>\n\n⭐ Telegram Stars — 50…1000 ta\n💎 Telegram Premium — 3/6/12 oy\n🎮 99+ o'yin: PUBG UC, Free Fire, Mobile Legends va boshqalar\n\n"
                    f"💳 To'lov yechish balansidan: <b>{fmt(u['withdraw_bal'] if u else 0)}⭐</b>\n⚡ Avtomatik yetkazish, xatoda pul qaytadi.",
                    reply_markup=SHOP_KB, parse_mode="HTML")
@@ -253,23 +257,84 @@ async def place(c: CallbackQuery, state: FSMContext, bot: Bot):
         await c.message.edit_text(text)
 
 
+STATUS_PATH = {"game": "/v1/games/orders/{}", "giftcard": "/v1/giftcards/orders/{}", "esim": "/v1/esim/orders/{}",
+               "number": "/v1/numbers/orders/{}"}
+DELIVERED = ("giftcard", "esim", "number")     # natijasi (kod, o'rnatish ma'lumoti, raqam) saqlanadigan turlar
+
+
+def delivery(kind: str, res: dict):
+    """StarsTG javobidan xaridorga beriladigan ma'lumotni ajratadi (yo'q bo'lsa None)."""
+    if kind == "giftcard":
+        codes = [str(c) for c in (res.get("codes") or []) if c]
+        return {"codes": codes} if codes else None
+    if kind == "esim":
+        e = res.get("esim") or {}
+        out = {k: e[k] for k in ("iccid", "qr_code_text", "smdp_address", "matching_id", "ios_install_url", "android_install_url") if e.get(k)}
+        return out or None
+    if kind == "number":
+        out = {k: res[k] for k in ("phone", "code", "password") if res.get(k)}
+        return out or None
+    return None
+
+
+def delivery_text(kind: str, result: dict) -> str:
+    """Yetkazilgan mahsulot matni (HTML)."""
+    e = lambda v: html.escape(str(v))
+    if kind == "giftcard":
+        return "🎁 Kod:\n" + "\n".join(f"<code>{e(c)}</code>" for c in result.get("codes", []))
+    if kind == "esim":
+        t = "📶 eSIM o'rnatish ma'lumoti:"
+        if result.get("qr_code_text"):
+            t += f"\nQR/LPA: <code>{e(result['qr_code_text'])}</code>"
+        if result.get("smdp_address"):
+            t += f"\nSM-DP+: <code>{e(result['smdp_address'])}</code>"
+        if result.get("matching_id"):
+            t += f"\nKod: <code>{e(result['matching_id'])}</code>"
+        if result.get("ios_install_url"):
+            t += f"\n🍏 iPhone: {e(result['ios_install_url'])}"
+        if result.get("android_install_url"):
+            t += f"\n🤖 Android: {e(result['android_install_url'])}"
+        return t
+    if kind == "number":
+        t = f"📱 Raqam: <code>{e(result.get('phone', ''))}</code>"
+        if result.get("code"):
+            t += f"\n🔑 SMS kod: <code>{e(result['code'])}</code>"
+        if result.get("password"):
+            t += f"\n🔒 Parol (2FA): <code>{e(result['password'])}</code>"
+        return t
+    return ""
+
+
+def should_refund(kind: str, res: dict) -> bool:
+    """Bajarilmagan buyurtmada pul qaytariladimi. Berilgan raqam uchun pul qaytmaydi (StarsTG ham qaytarmaydi)."""
+    if kind == "number":
+        return res.get("refunded") is True or (res.get("refunded") is None and not res.get("phone"))
+    return True
+
+
 async def submit(bot, uid, d):
     """Buyurtmani yaratadi va StarsTG ga yuboradi. (order_id | None, foydalanuvchiga matn | None) qaytaradi.
-    d: kind (stars|premium|game), item, target, price, usdt, [game, server]."""
-    price = d["price"]
+    d: kind (stars|premium|game|giftcard|esim|number), item, target, price, usdt, [game, server, category, card_id, package_id, country]."""
+    price, kind = d["price"], d["kind"]
     if not await db.take(uid, "withdraw_bal", price):
         return None, f"❌ Yechish balansingizda {price}⭐ yetarli emas."
-    item = f"{d['game']}:{d['item']}" if d["kind"] == "game" else d["item"]
+    item = f"{d['game']}:{d['item']}" if kind == "game" else d["item"]
     oid = await db.val("INSERT INTO shop_orders (user_id, kind, item, target, price, usdt, status, created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
-                       uid, d["kind"], item, d["target"], price, d["usdt"], "processing", db.now())
+                       uid, kind, item, d["target"], price, d["usdt"], "processing", db.now())
     key = f"bittabot-shop-{oid}"
-    if d["kind"] == "stars":
+    if kind == "stars":
         good, res = await starstg.send_stars(d["target"], int(d["item"]), key)
         st = 200 if good else res.get("http", 400)
         if good and res.get("status") in (None, "completed"):
             res = {**res, "status": "completed"}
-    elif d["kind"] == "premium":
+    elif kind == "premium":
         st, res = await starstg.call("POST", "/v1/premium", {"username": d["target"], "months": int(d["item"]), "idempotency_key": key})
+    elif kind == "giftcard":
+        st, res = await starstg.call("POST", f"/v1/giftcards/{d['category']}/order", {"card_id": d["card_id"], "quantity": 1, "idempotency_key": key}, timeout=60)
+    elif kind == "esim":
+        st, res = await starstg.call("POST", "/v1/esim/order", {"package_id": d["package_id"], "idempotency_key": key}, timeout=60)
+    elif kind == "number":
+        st, res = await starstg.call("POST", f"/v1/numbers/{d['country']}/order", {"idempotency_key": key}, timeout=60)
     else:
         body = {"denomination": d["item"], "player_id": d["target"], "idempotency_key": key}
         if d.get("server"):
@@ -277,30 +342,46 @@ async def submit(bot, uid, d):
         st, res = await starstg.call("POST", f"/v1/games/{d['game']}/order", body, timeout=60)
     await db.execute("UPDATE shop_orders SET api_order=? WHERE id=?", res.get("order_id"), oid)
     status = res.get("status")
+    if kind in DELIVERED and st in (200, 201, 202) and status in ("completed", "processing") and res.get("order_id"):
+        got = delivery(kind, res)
+        if got:   # raqam darhol beriladi — SMS kod keyin keladi
+            await db.execute("UPDATE shop_orders SET result=? WHERE id=?", json.dumps(got, ensure_ascii=False), oid)
+        asyncio.create_task(poll(bot, oid, uid, price, res["order_id"], kind=kind, first=0))
+        if kind == "number" and got:
+            text = f"⏳ Buyurtma #{oid}\n" + delivery_text(kind, got) + "\n\nTelegram'da shu raqam bilan kiring — SMS kod kelishi bilan yuboraman."
+            try:
+                await bot.send_message(uid, text, parse_mode="HTML")
+            except Exception:
+                pass
+            return oid, f"⏳ Raqam berildi: {got.get('phone', '')}. SMS kodni botga yuboraman."
+        return oid, f"⏳ Buyurtma #{oid} tayyorlanmoqda, natijani botga yuboraman."
     if st in (200, 201) and status == "completed":
         await finish(bot, oid, uid, price, True)
         return oid, None
     if st in (200, 201, 202) and status == "processing":
-        asyncio.create_task(poll(bot, oid, uid, price, res.get("order_id")))
+        asyncio.create_task(poll(bot, oid, uid, price, res.get("order_id"), kind=kind))
         return oid, f"⏳ Buyurtma #{oid} qabul qilindi, 1–5 daqiqada yetkaziladi. Natijani xabar qilaman."
     if st == 0:  # timeout: pul qaytarilmaydi, holat kuzatiladi
-        asyncio.create_task(poll(bot, oid, uid, price, None, key=key))
+        asyncio.create_task(poll(bot, oid, uid, price, None, key=key, kind=kind))
         return oid, f"⏳ Buyurtma #{oid} tekshirilmoqda."
     await finish(bot, oid, uid, price, False, res.get("error") or res.get("error_code"))
     return oid, None
 
 
-async def poll(bot, oid, uid, price, api_order, key=None):
-    for _ in range(120):
-        await asyncio.sleep(5)
+async def poll(bot, oid, uid, price, api_order, key=None, kind="game", first=5):
+    path = STATUS_PATH.get(kind, "/v1/orders/{}")
+    tries = 420 if kind == "number" else 120      # raqamda SMS kod uzoqroq kutiladi
+    for i in range(tries):
+        await asyncio.sleep(first if i == 0 else 5)
         if not api_order:
             continue
-        st, res = await starstg.call("GET", f"/v1/games/orders/{api_order}")
+        st, res = await starstg.call("GET", path.format(api_order))
         s = res.get("status")
         if s == "completed":
-            return await finish(bot, oid, uid, price, True)
+            return await finish(bot, oid, uid, price, True, result=delivery(kind, res))
         if s in ("failed", "refunded", "cancelled"):
-            return await finish(bot, oid, uid, price, False, res.get("error"))
+            return await finish(bot, oid, uid, price, False, res.get("error") or res.get("number_status"),
+                                result=delivery(kind, res), refund=should_refund(kind, res))
     for a in config.ADMIN_IDS:
         try:
             await bot.send_message(a, f"⚠️ Do'kon buyurtmasi #{oid} uzoq vaqt javobsiz — qo'lda tekshiring.")
@@ -308,18 +389,24 @@ async def poll(bot, oid, uid, price, api_order, key=None):
             pass
 
 
-async def finish(bot, oid, uid, price, ok, err=None):
-    row = await db.one("SELECT status FROM shop_orders WHERE id=?", oid)
+async def finish(bot, oid, uid, price, ok, err=None, result=None, refund=True):
+    row = await db.one("SELECT status, kind FROM shop_orders WHERE id=?", oid)
     if not row or row["status"] != "processing":
         return
     await db.execute("UPDATE shop_orders SET status=? WHERE id=?", "completed" if ok else "failed", oid)
+    if result:
+        await db.execute("UPDATE shop_orders SET result=? WHERE id=?", json.dumps(result, ensure_ascii=False), oid)
     if ok:
         text = f"✅ Buyurtma #{oid} yetkazildi! Rahmat 🎉"
-    else:
+        if result:
+            text += "\n\n" + delivery_text(row["kind"], result)
+    elif refund:
         await db.add(uid, "withdraw_bal", price)
-        text = f"❌ Buyurtma #{oid} bajarilmadi, {price}⭐ qaytarildi." + (f"\nSabab: {str(err)[:150]}" if err else "")
+        text = f"❌ Buyurtma #{oid} bajarilmadi, {price}⭐ qaytarildi." + (f"\nSabab: {html.escape(str(err)[:150])}" if err else "")
+    else:
+        text = f"❌ Buyurtma #{oid} yakunlanmadi (SMS kod kelmadi). Berilgan raqam uchun to'lov qaytarilmaydi."
     try:
-        await bot.send_message(uid, text)
+        await bot.send_message(uid, text, parse_mode="HTML")
     except Exception:
         pass
 

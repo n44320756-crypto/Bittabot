@@ -29,6 +29,8 @@ async def miner_kb(uid, lv):
 async def market(m: Message):
     from .h_main import ensure_user
     await ensure_user(m.from_user)
+    from .media import banner
+    await banner(m, "market")
     await m.answer("🛒 <b>MARKET — Maynerlar do'koni</b>\n\n⛏ Bu yerda Mayner sotib olasiz — u siz uchun tinmay MultiStars 💎 ishlab topadi.\n"
                    "💰 Yig'ilgan MultiStarsni Birjada Stars ⭐ ga almashtirasiz!\n\n👇 <i>Quyidan kerakli bo'limni tanlang:</i>",
                    reply_markup=kb.inline([[("⛏ Mayner sotib olish", "mn:1")], [("💎 MultiStarslarni yig'ish", "mcollect")],
