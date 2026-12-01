@@ -1,8 +1,7 @@
-"""Foydalanuvchilar uchun Mini App (/app): o'yinlar, do'kon, buyurtmalar va adminlar uchun do'kon boshqaruvi.
+"""Foydalanuvchilar uchun Mini App (/app): xaridlar va buyurtmalar; alohida admin boshqaruvi.
 API: /wapi/... — har so'rov Telegram initData bilan (Authorization: tma <initData>)."""
 import json
 import logging
-import random
 import time
 from pathlib import Path
 
@@ -12,8 +11,6 @@ from . import config, db, services, starstg
 from .api import verify_init_data
 
 APP_DIR = (Path(__file__).resolve().parent / "webapp").resolve()
-STAKES = (1, 5, 10, 25, 50, 100)
-SLOT = ["🍒", "🍋", "🔔", "⭐", "💎"]
 
 
 def ok(data=None):
@@ -22,28 +19,6 @@ def ok(data=None):
 
 def err(msg, status=400):
     return web.json_response({"ok": False, "error": msg}, status=status)
-
-
-def coin(choice: str, rnd=random):
-    """Tanga: to'g'ri topsa x1.9."""
-    side = rnd.choice(["heads", "tails"])
-    return side, (1.9 if side == choice else 0)
-
-
-def dice(choice: str, rnd=random):
-    """Kubik: 'low' (1-3) yoki 'high' (4-6) x1.9, aniq son ('1'..'6') x5."""
-    n = rnd.randint(1, 6)
-    if choice in ("low", "high"):
-        return n, (1.9 if (n <= 3) == (choice == "low") else 0)
-    return n, (5 if str(n) == choice else 0)
-
-
-def slot(rnd=random):
-    """Slot: 3 tasi bir xil x10 (💎💎💎 x20), 2 tasi bir xil x1.5."""
-    reels = [rnd.choice(SLOT) for _ in range(3)]
-    if len(set(reels)) == 1:
-        return reels, (20 if reels[0] == "💎" else 10)
-    return reels, (1.5 if len(set(reels)) == 2 else 0)
 
 
 @web.middleware
@@ -90,32 +65,6 @@ async def me(request):
     return ok({"id": u["id"], "name": u.get("name"), "game_bal": round(u["game_bal"] or 0, 2),
                "withdraw_bal": round(u["withdraw_bal"] or 0, 2), "admin": request["uid"] in config.ADMIN_IDS,
                "shop_open": _shop_open()})
-
-
-async def play(request):
-    from .h_games import finish
-    b = await jbody(request)
-    game, stake = b["game"], int(b["stake"])
-    if stake not in STAKES:
-        raise ValueError("stavka noto'g'ri")
-    if game not in ("coin", "dice", "slot"):
-        raise ValueError("o'yin noto'g'ri")
-    if game == "coin" and b.get("choice") not in ("heads", "tails"):
-        raise ValueError("tanlov noto'g'ri")
-    if game == "dice" and b.get("choice") not in ("low", "high", "1", "2", "3", "4", "5", "6"):
-        raise ValueError("tanlov noto'g'ri")
-    uid = request["uid"]
-    if not await db.take(uid, "game_bal", stake):
-        return err("O'yin balansida mablag' yetarli emas")
-    if game == "coin":
-        result, mult = coin(b["choice"])
-    elif game == "dice":
-        result, mult = dice(b["choice"])
-    else:
-        result, mult = slot()
-    win = await finish(uid, "app_" + game, stake, round(stake * mult, 2))
-    u = await db.get_user(uid)
-    return ok({"result": result, "win": win, "game_bal": round(u["game_bal"] or 0, 2)})
 
 
 async def catalog(request):
@@ -402,7 +351,6 @@ def mount(app: web.Application):
     app.middlewares.append(guard)
     g, p = app.router.add_get, app.router.add_post
     g("/wapi/me", me)
-    p("/wapi/play", play)
     g("/wapi/catalog", catalog)
     g("/wapi/games/{code}", game_items)
     p("/wapi/buy", buy)

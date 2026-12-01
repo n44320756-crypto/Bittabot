@@ -1,38 +1,30 @@
-import random
 import unittest
 
 from tests.test_rules import init_data  # noqa: F401  (muhitni sozlaydi)
 from bot import webapp
 
 
-class Fixed(random.Random):
-    def __init__(self, seq):
-        super().__init__()
-        self.seq = list(seq)
+class ShopScope(unittest.IsolatedAsyncioTestCase):
+    async def test_customer_app_has_no_play_endpoint(self):
+        from aiohttp import web
+        app = web.Application()
+        webapp.mount(app)
+        routes = {(r.method, r.resource.canonical) for r in app.router.routes()}
+        self.assertNotIn(("POST", "/wapi/play"), routes)
+        self.assertIn(("POST", "/wapi/buy"), routes)
+        self.assertIn(("GET", "/wapi/games/{code}"), routes)
 
-    def choice(self, xs):
-        return self.seq.pop(0)
+    async def test_shop_keyboard_does_not_launch_mini_app(self):
+        from bot.h_shop import SHOP_KB
+        self.assertTrue(SHOP_KB.inline_keyboard)
+        for row in SHOP_KB.inline_keyboard:
+            for button in row:
+                self.assertIsNone(button.web_app)
 
-    def randint(self, a, b):
-        return self.seq.pop(0)
-
-
-class MiniGames(unittest.TestCase):
-    def test_coin(self):
-        self.assertEqual(webapp.coin("heads", Fixed(["heads"]))[1], 1.9)
-        self.assertEqual(webapp.coin("heads", Fixed(["tails"]))[1], 0)
-
-    def test_dice(self):
-        self.assertEqual(webapp.dice("low", Fixed([3]))[1], 1.9)
-        self.assertEqual(webapp.dice("high", Fixed([3]))[1], 0)
-        self.assertEqual(webapp.dice("5", Fixed([5]))[1], 5)
-        self.assertEqual(webapp.dice("5", Fixed([4]))[1], 0)
-
-    def test_slot(self):
-        self.assertEqual(webapp.slot(Fixed(["💎"] * 3))[1], 20)
-        self.assertEqual(webapp.slot(Fixed(["🍒"] * 3))[1], 10)
-        self.assertEqual(webapp.slot(Fixed(["🍒", "🍒", "⭐"]))[1], 1.5)
-        self.assertEqual(webapp.slot(Fixed(["🍒", "🍋", "⭐"]))[1], 0)
+    async def test_payments_launch_from_admin_menu(self):
+        from bot.h_admin import menu_kb
+        buttons = [b for row in menu_kb().inline_keyboard for b in row if b.web_app]
+        self.assertTrue(any(b.web_app.url.endswith("/app/admin?tab=pay") for b in buttons))
 
 
 class Delivery(unittest.TestCase):

@@ -9,7 +9,7 @@ from aiogram import Router, F, Bot
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 
 from . import db, kb, starstg, config
 
@@ -49,7 +49,6 @@ async def guard(c: CallbackQuery) -> bool:
 STAR_PACKS = (50, 100, 250, 500, 1000)
 
 SHOP_KB = InlineKeyboardMarkup(inline_keyboard=[
-    [InlineKeyboardButton(text="📱 Mini App (o'yinlar + do'kon)", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app"))],
     [InlineKeyboardButton(text="⭐ Telegram Stars", callback_data="sh:stars")],
     [InlineKeyboardButton(text="💎 Telegram Premium", callback_data="sh:prem")],
     [InlineKeyboardButton(text="🎮 O'yin donatlari", callback_data="sh:games:0")],

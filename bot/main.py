@@ -2,6 +2,7 @@ import asyncio
 import logging
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import MenuButtonWebApp, WebAppInfo
 from aiohttp import web
 
 from . import config, db, api
@@ -41,6 +42,12 @@ async def run():
     dp.include_routers(chat_r, admin_r, auction_r, clan_r, market_r, shop_r, pvp_r, games_r, main_r)
     asyncio.create_task(watcher(bot))
     await start_api(bot)
+    if config.PANEL_URL:
+        try:
+            await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(
+                text="Do‘kon", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app")))
+        except Exception:
+            logging.exception("Telegram do‘kon menyusini sozlab bo‘lmadi")
     await bot.delete_webhook(drop_pending_updates=False)
     await dp.start_polling(bot, handle_as_tasks=True, polling_timeout=30,
                            allowed_updates=dp.resolve_used_update_types())

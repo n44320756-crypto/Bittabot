@@ -95,6 +95,8 @@ async def redeem_cheque(m: Message, code):
 @r.message(F.text == "🏠 Asosiy menyu")
 async def home(m: Message, state: FSMContext):
     await state.clear()
+    from .media import banner
+    await banner(m, "main")
     await m.answer("🏠 Asosiy menyuga qaytdingiz.", reply_markup=kb.MAIN)
 
 
@@ -485,6 +487,8 @@ async def birja_do(m: Message, state: FSMContext):
 
 @r.message(F.text == "🏆 Konkurs")
 async def konkurs(m: Message):
+    from .media import banner
+    await banner(m, "contest")
     await m.answer("🏆 Konkurslar rasmiy guruhimizda e'lon qilinadi. Kuzatib boring!",
                    reply_markup=kb.inline([[("👥 Guruhga o'tish", f"url:{config.GROUP_URL}")]]))
 

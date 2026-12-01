@@ -13,8 +13,7 @@ Telegram Stars bilan ishlaydigan auksion va o'yinlar boti (aiogram 3, Python 3.1
 - **✨ 2-Qism** — kunlik bonus, Birja (100💎 = 1⭐), konkurs, pullik reklama tarqatish.
 
 ## 📱 Mini App (/app)
-Do'kon menyusidagi **📱 Mini App** tugmasi `PANEL_URL/app` ni ochadi:
-- **O'yinlar** — 🪙 Tanga (x1.9), 🎲 Kubik (1–3/4–6 x1.9, aniq son x5), 🎰 Slot (x10, 💎💎💎 x20, juftlik x1.5). O'yin balansidan, yutuqdan odatiy komissiya olinadi.
+Telegram chatidagi **Do‘kon** menyu tugmasi `PANEL_URL/app` ni ochadi (faqat xaridlar; o'yinlar botning o'zida). Admin bo'limi `/admin` menyusidagi **💳 To‘lovlar** va **🛍 Do‘kon boshqaruvi** tugmalaridan (`/app/admin`) ochiladi:
 - **Do'kon** — ⭐ Telegram Stars (50/100/250/500/1000), 💎 Premium, 🎮 o'yin donatlari. To'lov yechish balansidan, StarsTG orqali avtomatik.
 - **Do'kon (qo'shimcha)** — 🎁 gift card kodlari, 📶 eSIM, 📱 Telegram uchun virtual raqamlar. Kod / o'rnatish ma'lumoti / raqam va SMS kod botga xabar bo'lib keladi va «Buyurtmalarim»da saqlanadi. Berilgan raqam uchun to'lov qaytarilmaydi.
 - **Buyurtmalarim** — oxirgi 30 ta buyurtma holati va yetkazilgan ma'lumot.
