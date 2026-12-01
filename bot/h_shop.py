@@ -7,7 +7,7 @@ from aiogram import Router, F, Bot
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 
 from . import db, kb, starstg, config
 
@@ -44,10 +44,14 @@ async def guard(c: CallbackQuery) -> bool:
     return True
 
 
-SHOP_KB = kb.inline([
-    [("💎 Telegram Premium", "sh:prem")],
-    [("🎮 O'yin donatlari", "sh:games:0")],
-    [("📦 Buyurtmalarim", "sh:my")],
+STAR_PACKS = (50, 100, 250, 500, 1000)
+
+SHOP_KB = InlineKeyboardMarkup(inline_keyboard=[
+    [InlineKeyboardButton(text="📱 Mini App (o'yinlar + do'kon)", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app"))],
+    [InlineKeyboardButton(text="⭐ Telegram Stars", callback_data="sh:stars")],
+    [InlineKeyboardButton(text="💎 Telegram Premium", callback_data="sh:prem")],
+    [InlineKeyboardButton(text="🎮 O'yin donatlari", callback_data="sh:games:0")],
+    [InlineKeyboardButton(text="📦 Buyurtmalarim", callback_data="sh:my")],
 ])
 
 
@@ -55,7 +59,7 @@ SHOP_KB = kb.inline([
 async def shop(m: Message, state: FSMContext):
     await state.clear()
     u = await db.get_user(m.from_user.id)
-    await m.answer("🛍 <b>DO'KON</b>\n\n💎 Telegram Premium — 3/6/12 oy\n🎮 99+ o'yin: PUBG UC, Free Fire, Mobile Legends va boshqalar\n\n"
+    await m.answer("🛍 <b>DO'KON</b>\n\n⭐ Telegram Stars — 50…1000 ta\n💎 Telegram Premium — 3/6/12 oy\n🎮 99+ o'yin: PUBG UC, Free Fire, Mobile Legends va boshqalar\n\n"
                    f"💳 To'lov yechish balansidan: <b>{fmt(u['withdraw_bal'] if u else 0)}⭐</b>\n⚡ Avtomatik yetkazish, xatoda pul qaytadi.",
                    reply_markup=SHOP_KB, parse_mode="HTML")
 
@@ -64,6 +68,36 @@ async def shop(m: Message, state: FSMContext):
 async def shop_home(c: CallbackQuery, state: FSMContext):
     await state.clear()
     await c.message.edit_text("🛍 <b>DO'KON</b>\n\nBo'limni tanlang:", reply_markup=SHOP_KB, parse_mode="HTML")
+
+
+async def stars_price(n: int) -> tuple[int, float]:
+    """(narx ⭐, tannarx USDT) — n ta Stars uchun."""
+    usdt = round(n * await usdt_per_star(), 4)
+    return await to_stars(usdt), usdt
+
+
+# ---------- Stars ----------
+@r.callback_query(F.data == "sh:stars")
+async def stars(c: CallbackQuery):
+    if not await guard(c):
+        return
+    rows = [[(f"⭐ {n} Stars — {(await stars_price(n))[0]}⭐", f"sh:st:{n}")] for n in STAR_PACKS]
+    await c.message.edit_text("⭐ <b>TELEGRAM STARS</b>\n\nPaketni tanlang:", reply_markup=kb.inline(rows + [[("↩️ Orqaga", "sh:home")]]),
+                              parse_mode="HTML")
+
+
+@r.callback_query(F.data.startswith("sh:st:"))
+async def stars_pick(c: CallbackQuery, state: FSMContext):
+    n = int(c.data.split(":")[2])
+    if n not in STAR_PACKS:
+        return await c.answer("Noto'g'ri paket.", show_alert=True)
+    price, usdt = await stars_price(n)
+    await state.set_state(Sh.username)
+    await state.update_data(kind="stars", item=str(n), price=price, usdt=usdt)
+    me = c.from_user.username
+    rows = ([[(f"👤 O'zimga (@{me})", "sh:me")]] if me else []) + [[("❌ Bekor qilish", "sh:home")]]
+    await c.message.edit_text(f"⭐ {n} Stars — <b>{price}⭐</b>\n\nKimga? @username yozing yoki o'zingizni tanlang:",
+                              reply_markup=kb.inline(rows), parse_mode="HTML")
 
 
 # ---------- Premium ----------
@@ -197,8 +231,8 @@ async def check_and_confirm(m: Message, state: FSMContext):
 # ---------- Tasdiqlash va buyurtma ----------
 async def confirm(msg: Message, state: FSMContext, edit=False):
     d = await state.get_data()
-    who = f"@{d['target']}" if d["kind"] == "premium" else f"{d['target']}" + (f" ({d['player_name']})" if d.get("player_name") else "")
-    what = f"💎 Premium {d['item']} oy" if d["kind"] == "premium" else f"🎮 {d['game']} · {d['item']}"
+    who = f"@{d['target']}" if d["kind"] in ("premium", "stars") else f"{d['target']}" + (f" ({d['player_name']})" if d.get("player_name") else "")
+    what = {"premium": f"💎 Premium {d['item']} oy", "stars": f"⭐ {d['item']} Stars"}.get(d["kind"]) or f"🎮 {d['game']} · {d['item']}"
     text = f"🧾 <b>Buyurtmani tasdiqlang</b>\n\n{what}\n👤 Oluvchi: {who}\n💰 Narx: <b>{d['price']}⭐</b>\n\n⚠️ Noto'g'ri ma'lumotga yuborilgan mahsulot qaytarilmaydi."
     markup = kb.inline([[("✅ Tasdiqlash", "sh:ok"), ("❌ Bekor", "sh:home")]])
     if edit:
@@ -213,15 +247,28 @@ async def place(c: CallbackQuery, state: FSMContext, bot: Bot):
     if not d.get("kind"):
         return await c.answer("Buyurtma eskirgan, qaytadan boshlang.", show_alert=True)
     await state.clear()
-    uid = c.from_user.id
+    await c.message.edit_text("⏳ Buyurtma bajarilmoqda...")
+    oid, text = await submit(bot, c.from_user.id, d)
+    if text:
+        await c.message.edit_text(text)
+
+
+async def submit(bot, uid, d):
+    """Buyurtmani yaratadi va StarsTG ga yuboradi. (order_id | None, foydalanuvchiga matn | None) qaytaradi.
+    d: kind (stars|premium|game), item, target, price, usdt, [game, server]."""
     price = d["price"]
     if not await db.take(uid, "withdraw_bal", price):
-        return await c.message.edit_text(f"❌ Yechish balansingizda {price}⭐ yetarli emas.")
+        return None, f"❌ Yechish balansingizda {price}⭐ yetarli emas."
+    item = f"{d['game']}:{d['item']}" if d["kind"] == "game" else d["item"]
     oid = await db.val("INSERT INTO shop_orders (user_id, kind, item, target, price, usdt, status, created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
-                       uid, d["kind"], d["item"] if d["kind"] == "premium" else f"{d['game']}:{d['item']}", d["target"], price, d["usdt"], "processing", db.now())
-    await c.message.edit_text(f"⏳ Buyurtma #{oid} bajarilmoqda...")
+                       uid, d["kind"], item, d["target"], price, d["usdt"], "processing", db.now())
     key = f"bittabot-shop-{oid}"
-    if d["kind"] == "premium":
+    if d["kind"] == "stars":
+        good, res = await starstg.send_stars(d["target"], int(d["item"]), key)
+        st = 200 if good else res.get("http", 400)
+        if good and res.get("status") in (None, "completed"):
+            res = {**res, "status": "completed"}
+    elif d["kind"] == "premium":
         st, res = await starstg.call("POST", "/v1/premium", {"username": d["target"], "months": int(d["item"]), "idempotency_key": key})
     else:
         body = {"denomination": d["item"], "player_id": d["target"], "idempotency_key": key}
@@ -231,15 +278,16 @@ async def place(c: CallbackQuery, state: FSMContext, bot: Bot):
     await db.execute("UPDATE shop_orders SET api_order=? WHERE id=?", res.get("order_id"), oid)
     status = res.get("status")
     if st in (200, 201) and status == "completed":
-        return await finish(bot, oid, uid, price, True)
+        await finish(bot, oid, uid, price, True)
+        return oid, None
     if st in (200, 201, 202) and status == "processing":
-        await c.message.edit_text(f"⏳ Buyurtma #{oid} qabul qilindi, 1–5 daqiqada yetkaziladi. Natijani xabar qilaman.")
         asyncio.create_task(poll(bot, oid, uid, price, res.get("order_id")))
-        return
+        return oid, f"⏳ Buyurtma #{oid} qabul qilindi, 1–5 daqiqada yetkaziladi. Natijani xabar qilaman."
     if st == 0:  # timeout: pul qaytarilmaydi, holat kuzatiladi
         asyncio.create_task(poll(bot, oid, uid, price, None, key=key))
-        return
+        return oid, f"⏳ Buyurtma #{oid} tekshirilmoqda."
     await finish(bot, oid, uid, price, False, res.get("error") or res.get("error_code"))
+    return oid, None
 
 
 async def poll(bot, oid, uid, price, api_order, key=None):

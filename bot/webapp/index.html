@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bittabot</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0d0f1a;--card:#171a2b;--line:#262a42;--txt:#eef0ff;--mut:#8a8fb3;--gold:#ffc83d;--gold2:#ff8a00;--ok:#34d399;--bad:#f87171}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:radial-gradient(120% 60% at 50% -10%,#2a2150 0,var(--bg) 60%);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding-bottom:84px}
+header{padding:18px 16px 8px}
+.hello{color:var(--mut);font-size:13px}
+.bals{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.bal{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+.bal b{display:block;font-size:22px;color:var(--gold)}
+.bal span{font-size:12px;color:var(--mut)}
+main{padding:8px 16px}
+h2{font-size:18px;margin:14px 0 10px}
+.banner{border-radius:20px;padding:18px;margin:6px 0 4px;background:linear-gradient(135deg,#5b3df5,#b43df5 55%,#ff6a3d);position:relative;overflow:hidden}
+.banner:after{content:"⭐";position:absolute;right:-6px;bottom:-24px;font-size:110px;opacity:.25;transform:rotate(-14deg)}
+.banner h3{font-size:20px}.banner p{opacity:.85;font-size:13px;margin-top:4px;max-width:75%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.tile .e{font-size:30px}.tile b{display:block;margin-top:6px}.tile small{color:var(--mut)}
+.tile.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
+.chip.on{background:var(--gold);color:#1a1300;border-color:var(--gold);font-weight:600}
+.btn{width:100%;border:0;border-radius:14px;padding:14px;font:600 16px system-ui;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1300;cursor:pointer;margin-top:8px}
+.btn:disabled{opacity:.5}
+.btn.ghost{background:var(--card);color:var(--txt)}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;text-align:center;margin-top:12px}
+.big{font-size:64px;line-height:1.1;letter-spacing:6px}
+.res{margin-top:8px;font-weight:600}.res.w{color:var(--ok)}.res.l{color:var(--bad)}
+.spin{animation:sp .5s linear infinite;display:inline-block}@keyframes sp{to{transform:rotate(360deg)}}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.item .p{color:var(--gold);font-weight:700;white-space:nowrap}
+input{width:100%;background:#0f1222;border:1px solid var(--line);border-radius:12px;color:var(--txt);padding:12px;font:inherit;margin-top:8px}
+.muted{color:var(--mut);font-size:13px}
+.st{font-size:12px;padding:2px 8px;border-radius:999px;background:#262a42;white-space:nowrap}
+.st.completed{background:#0f3b2c;color:var(--ok)}.st.failed{background:#3b1414;color:var(--bad)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(13,15,26,.95);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:8px 6px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:var(--mut);font:12px system-ui;cursor:pointer}
+nav button .e{display:block;font-size:22px}
+nav button.on{color:var(--gold)}
+.toast{position:fixed;left:16px;right:16px;bottom:96px;background:#222746;border:1px solid var(--line);padding:12px 14px;border-radius:14px;display:none}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="hello" id="hello">Yuklanmoqda…</div>
+  <div class="bals">
+    <div class="bal"><span>🎮 O'yin balansi</span><b id="gb">—</b></div>
+    <div class="bal"><span>💳 Yechish balansi</span><b id="wb">—</b></div>
+  </div>
+</header>
+<main id="view"></main>
+<div class="toast" id="toast"></div>
+<nav id="nav">
+  <button data-t="games" class="on"><span class="e">🎲</span>O'yinlar</button>
+  <button data-t="shop"><span class="e">🛍</span>Do'kon</button>
+  <button data-t="orders"><span class="e">📦</span>Buyurtmalar</button>
+  <button data-t="admin" class="hidden" id="navAdmin"><span class="e">⚙️</span>Admin</button>
+</nav>
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#0d0f1a"); } catch (e) {} }
+const S = {me:null, game:"coin", stake:5, choice:"heads", cat:null};
+const $ = s => document.querySelector(s), V = $("#view");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path, body){
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers:{"Authorization":"tma " + (tg ? tg.initData : ""), "Content-Type":"application/json"}, body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({ok:false, error:"Tarmoq xatosi"}));
+  if(!j.ok) throw new Error(j.error === "unauthorized" ? "Mini app'ni bot ichidan oching" : (j.error || "Xato"));
+  return j.data;
+}
+function toast(t){ const e=$("#toast"); e.textContent=t; e.style.display="block"; clearTimeout(e._t); e._t=setTimeout(()=>e.style.display="none",3200); }
+function haptic(k){ try{ tg.HapticFeedback.notificationOccurred(k) }catch(e){} }
+function setBal(d){ if(d.game_bal!=null) $("#gb").textContent=d.game_bal+"⭐"; if(d.withdraw_bal!=null) $("#wb").textContent=d.withdraw_bal+"⭐"; }
+async function loadMe(){ S.me = await api("/wapi/me"); setBal(S.me); $("#hello").textContent = "Salom, " + (S.me.name || "do'st") + " 👋"; $("#navAdmin").classList.toggle("hidden", !S.me.admin); }
+
+/* ---------- O'yinlar ---------- */
+const GAMES = {coin:{e:"🪙",n:"Tanga",d:"x1.9"}, dice:{e:"🎲",n:"Kubik",d:"x1.9 / x5"}, slot:{e:"🎰",n:"Slot",d:"x20 gacha"}};
+function games(){
+  const g = S.game;
+  const choices = g==="coin" ? [["heads","🦅 Burgut"],["tails","🔢 Raqam"]] : g==="dice" ? [["low","1–3"],["high","4–6"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"]] : [];
+  if(choices.length && !choices.some(c=>c[0]===S.choice)) S.choice = choices[0][0];
+  V.innerHTML = `
+  <div class="banner"><h3>Omadingizni sinang</h3><p>O'yin balansidan tiking, yutuq darhol balansga tushadi.</p></div>
+  <h2>O'yinni tanlang</h2>
+  <div class="grid" style="grid-template-columns:1fr 1fr 1fr">${Object.entries(GAMES).map(([k,x])=>`<button class="tile ${k===g?"on":""}" data-g="${k}"><div class="e">${x.e}</div><b>${x.n}</b><small>${x.d}</small></button>`).join("")}</div>
+  ${choices.length?`<h2>Tanlov</h2><div class="row">${choices.map(c=>`<button class="chip ${c[0]===S.choice?"on":""}" data-c="${c[0]}">${c[1]}</button>`).join("")}</div>`:""}
+  <h2>Stavka</h2><div class="row">${[1,5,10,25,50,100].map(s=>`<button class="chip ${s===S.stake?"on":""}" data-s="${s}">${s}⭐</button>`).join("")}</div>
+  <div class="stage"><div class="big" id="out">${g==="slot"?"🍒🔔💎":GAMES[g].e}</div><div class="res" id="res">&nbsp;</div></div>
+  <button class="btn" id="play">O'ynash — ${S.stake}⭐</button>`;
+  V.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{S.game=b.dataset.g; games()});
+  V.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{S.choice=b.dataset.c; games()});
+  V.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{S.stake=+b.dataset.s; games()});
+  $("#play").onclick = play;
+}
+async function play(){
+  const btn=$("#play"), out=$("#out"), res=$("#res"); btn.disabled=true; res.innerHTML="&nbsp;"; res.className="res";
+  out.innerHTML = `<span class="spin">${S.game==="slot"?"🎰":GAMES[S.game].e}</span>`;
+  try{
+    const [d] = await Promise.all([api("/wapi/play",{game:S.game, stake:S.stake, choice:S.choice}), new Promise(r=>setTimeout(r,700))]);
+    out.textContent = S.game==="coin" ? (d.result==="heads"?"🦅":"🔢") : S.game==="dice" ? ["⚀","⚁","⚂","⚃","⚄","⚅"][d.result-1] : d.result.join("");
+    if(d.win>0){ res.textContent=`🎉 Yutdingiz: +${d.win}⭐`; res.className="res w"; haptic("success"); } else { res.textContent="😔 Bu safar omad kulmadi"; res.className="res l"; haptic("error"); }
+    setBal(d);
+  }catch(e){ out.textContent="⚠️"; res.textContent=e.message; res.className="res l"; }
+  btn.disabled=false;
+}
+
+/* ---------- Do'kon ---------- */
+let BUY = [];
+async function shop(){
+  V.innerHTML = `<div class="banner" style="background:linear-gradient(135deg,#0ea5e9,#6366f1 60%,#a855f7)"><h3>Do'kon</h3><p>To'lov yechish balansidan. Avtomatik yetkazish, xatoda pul qaytadi.</p></div><div id="sh" class="muted" style="margin-top:12px">Yuklanmoqda…</div>`;
+  try{ S.cat = S.cat || await api("/wapi/catalog"); }catch(e){ $("#sh").textContent = e.message; return; }
+  const c = S.cat;
+  BUY = [...c.stars.map(x=>({kind:"stars",item:x.n,price:x.price,title:x.n+" Stars",e:"⭐"})), ...c.premium.map(x=>({kind:"premium",item:x.months,price:x.price,title:"Premium "+x.months+" oy",e:"💎"}))];
+  const tile = (o,i) => `<button class="tile" data-buy="${i}"><div class="e">${o.e}</div><b>${esc(o.title)}</b><small>${o.price}⭐</small></button>`;
+  $("#sh").outerHTML = `
+    <h2>⭐ Telegram Stars</h2><div class="grid">${BUY.map((o,i)=>o.kind==="stars"?tile(o,i):"").join("")}</div>
+    <h2>💎 Telegram Premium</h2><div class="grid">${BUY.map((o,i)=>o.kind==="premium"?tile(o,i):"").join("")}</div>
+    <h2>🎮 O'yin donatlari</h2><input id="q" placeholder="O'yinni qidiring: PUBG, Free Fire…"><div id="gl" style="margin-top:10px"></div>`;
+  const draw = q => {
+    const list = c.games.map((g,i)=>[g,i]).filter(([g])=>g.name.toLowerCase().includes(q.toLowerCase())).slice(0,40);
+    $("#gl").innerHTML = list.map(([g,i])=>`<div class="item" data-game="${i}"><span>🎮 ${esc(g.name)}</span><span class="muted">›</span></div>`).join("") || `<div class="muted">Topilmadi</div>`;
+    V.querySelectorAll("[data-game]").forEach(b=>b.onclick=()=>gamePage(c.games[+b.dataset.game]));
+  };
+  draw(""); $("#q").oninput = e => draw(e.target.value);
+  V.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>checkout(BUY[+b.dataset.buy]));
+}
+async function gamePage(g){
+  V.innerHTML = `<h2>🎮 ${esc(g.name)}</h2><div id="gi" class="muted">Yuklanmoqda…</div><button class="btn ghost" id="back">↩️ Orqaga</button>`;
+  $("#back").onclick = () => shop();
+  try{
+    const d = await api("/wapi/games/" + encodeURIComponent(g.code));
+    $("#gi").outerHTML = (d.notes?`<p class="muted" style="margin-bottom:10px">ℹ️ ${esc(d.notes)}</p>`:"") + (d.items.map((x,i)=>`<div class="item" data-i="${i}"><span>${esc(x.name)}</span><span class="p">${x.price}⭐</span></div>`).join("") || `<div class="muted">Paketlar yo'q</div>`);
+    V.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{ const x=d.items[+b.dataset.i]; checkout({kind:"game", game:g.code, item:x.name, price:x.price, title:g.name+" · "+x.name, needs_server:d.needs_server}); });
+  }catch(e){ $("#gi").textContent = e.message; }
+}
+function checkout(o){
+  const me = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.username;
+  const isGame = o.kind==="game";
+  V.innerHTML = `<h2>🧾 Buyurtma</h2>
+   <div class="stage" style="text-align:left"><b>${esc(o.title)}</b><div class="muted" style="margin-top:4px">Narx: <b style="color:var(--gold)">${o.price}⭐</b> · yechish balansidan</div></div>
+   <input id="t" placeholder="${isGame?"O'yinchi ID":"@username"}" value="${!isGame && me ? "@"+esc(me) : ""}">
+   ${o.needs_server?`<input id="sv" placeholder="Server (zone) ID">`:""}
+   <p class="muted" style="margin-top:8px">⚠️ Noto'g'ri ma'lumotga yuborilgan mahsulot qaytarilmaydi.</p>
+   <button class="btn" id="ok">✅ Tasdiqlash — ${o.price}⭐</button>
+   <button class="btn ghost" id="back">↩️ Orqaga</button>`;
+  $("#back").onclick = () => shop();
+  $("#ok").onclick = async () => {
+    const t = $("#t").value.trim(); if(!t) return toast(isGame?"O'yinchi ID ni yozing":"@username yozing");
+    $("#ok").disabled = true;
+    try{
+      const d = await api("/wapi/buy", {kind:o.kind, item:o.item, game:o.game, target:t, server:o.needs_server?$("#sv").value:undefined});
+      haptic("success"); toast(d.status==="completed" ? `✅ #${d.id} yetkazildi!` : d.status==="failed" ? `❌ #${d.id} bajarilmadi, pul qaytarildi` : (d.message || `⏳ #${d.id} bajarilmoqda`));
+      await loadMe(); tab("orders");
+    }catch(e){ haptic("error"); toast(e.message); $("#ok").disabled=false; }
+  };
+}
+
+/* ---------- Buyurtmalar ---------- */
+const ST = {completed:"✅ Yetkazildi", failed:"❌ Qaytarildi", processing:"⏳ Jarayonda"};
+const KIND = {stars:"⭐", premium:"💎", game:"🎮"};
+const label = x => x.kind==="stars" ? x.item+" Stars" : x.kind==="premium" ? "Premium "+x.item+" oy" : x.item;
+async function orders(){
+  V.innerHTML = `<h2>📦 Buyurtmalarim</h2><div id="ol" class="muted">Yuklanmoqda…</div>`;
+  try{
+    const rows = await api("/wapi/orders");
+    $("#ol").outerHTML = rows.map(x=>`<div class="item" style="cursor:default"><span>${KIND[x.kind]||"•"} #${x.id} ${esc(label(x))}<br><small class="muted">${esc(x.target)} · ${new Date(x.created_at*1000).toLocaleString()}</small></span><span style="text-align:right"><span class="p">${Math.round(x.price)}⭐</span><br><span class="st ${esc(x.status)}">${ST[x.status]||esc(x.status)}</span></span></div>`).join("") || `<div class="muted">Hali buyurtma yo'q.</div>`;
+  }catch(e){ $("#ol").textContent = e.message; }
+}
+
+/* ---------- Admin ---------- */
+async function admin(post){
+  V.innerHTML = `<h2>⚙️ Do'kon boshqaruvi</h2><div id="ad" class="muted">Yuklanmoqda…</div>`;
+  let d; try{ d = await api("/wapi/admin", post); }catch(e){ $("#ad").textContent = e.message; return; }
+  const bal = d.starstg ? Object.entries(d.starstg).filter(([k,v])=>typeof v!=="object").map(([k,v])=>`${esc(k)}: <b>${esc(v)}</b>`).join("<br>") : (d.starstg_on ? "Balansni olib bo'lmadi" : "STARSTG_API_KEY o'rnatilmagan");
+  $("#ad").outerHTML = `
+   <div class="stage" style="text-align:left"><div class="muted">💰 StarsTG balansi</div><div style="margin-top:6px">${bal}</div></div>
+   <h2>Sotuvlar</h2><div class="kpi">
+     <div class="bal"><span>Oxirgi 24 soat</span><b>${Math.round(d.today.s)}⭐</b><span>${d.today.n} ta · $${(+d.today.u).toFixed(2)}</span></div>
+     <div class="bal"><span>Jami</span><b>${Math.round(d.total.s)}⭐</b><span>${d.total.n} ta · $${(+d.total.u).toFixed(2)}</span></div></div>
+   <h2>Sozlamalar</h2>
+   <div class="switch"><span>Narx ustamasi<br><small class="muted">tannarx × koeffitsient</small></span><span style="display:flex;gap:6px;align-items:center"><input id="mk" type="number" step="0.01" min="1" max="3" value="${d.shop_markup}" style="width:90px;margin:0"><button class="chip" id="mks">Saqlash</button></span></div>
+   <div class="switch"><span>🛍 Do'kon</span><button class="chip ${d.shop_off?"":"on"}" id="t1">${d.shop_off?"O'chiq":"Yoqiq"}</button></div>
+   <div class="switch"><span>⭐ Avto-yechish</span><button class="chip ${d.auto_withdraw_off?"":"on"}" id="t2">${d.auto_withdraw_off?"O'chiq":"Yoqiq"}</button></div>
+   <h2>Oxirgi buyurtmalar</h2>${d.recent.map(x=>`<div class="item" style="cursor:default"><span>${KIND[x.kind]||"•"} #${x.id} ${esc(label(x))}<br><small class="muted">user ${x.user_id} → ${esc(x.target)}</small></span><span class="st ${esc(x.status)}">${ST[x.status]||esc(x.status)}</span></div>`).join("") || `<div class="muted">Yo'q</div>`}`;
+  $("#mks").onclick = () => admin({shop_markup: $("#mk").value});
+  $("#t1").onclick = () => admin({shop_off: !d.shop_off});
+  $("#t2").onclick = () => admin({auto_withdraw_off: !d.auto_withdraw_off});
+  if(post) { S.cat = null; toast("✅ Saqlandi"); }
+}
+
+const TABS = {games, shop, orders, admin};
+function tab(t){ document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.t===t)); TABS[t](); }
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.t));
+loadMe().then(()=>tab("games")).catch(e=>{ $("#hello").textContent = "Bittabot"; V.innerHTML = `<div class="stage">⚠️ ${esc(e.message)}<p class="muted" style="margin-top:8px">Mini app'ni bot ichidagi 🛍 Do'kon → 📱 Mini App tugmasi orqali oching.</p></div>`; });
+</script>
+</body>
+</html>

@@ -12,6 +12,13 @@ Telegram Stars bilan ishlaydigan auksion va o'yinlar boti (aiogram 3, Python 3.1
 - **📊 Statistika** — loyiha statistikasi, FAQ, top ro'yxatlar.
 - **✨ 2-Qism** — kunlik bonus, Birja (100💎 = 1⭐), konkurs, pullik reklama tarqatish.
 
+## 📱 Mini App (/app)
+Do'kon menyusidagi **📱 Mini App** tugmasi `PANEL_URL/app` ni ochadi:
+- **O'yinlar** — 🪙 Tanga (x1.9), 🎲 Kubik (1–3/4–6 x1.9, aniq son x5), 🎰 Slot (x10, 💎💎💎 x20, juftlik x1.5). O'yin balansidan, yutuqdan odatiy komissiya olinadi.
+- **Do'kon** — ⭐ Telegram Stars (50/100/250/500/1000), 💎 Premium, 🎮 o'yin donatlari. To'lov yechish balansidan, StarsTG orqali avtomatik.
+- **Buyurtmalarim** — oxirgi 30 ta buyurtma holati.
+- **Admin** (faqat `ADMIN_IDS`) — StarsTG balansi, sotuvlar, narx ustamasi, do'kon va avto-yechishni yoqish/o'chirish.
+
 ## Admin
 - **/admin** — tugmali tezkor menyu: statistika, yechish so'rovlari, foydalanuvchi (balans, blok, xabar), guruhlar, klanlar, promokod, hammaga xabar, sozlamalar.
 - **🖥 To'liq admin panel** — /admin ichidagi tugma Telegram Mini App ni ochadi (faqat `ADMIN_IDS` dagi adminlar kira oladi; kirish Telegram imzosi bilan tekshiriladi).

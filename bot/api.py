@@ -364,6 +364,8 @@ def build(bot) -> web.Application:
     g("/api/commissions", commissions)
     g("/api/settings", settings)
     p("/api/settings", settings_update)
+    from . import webapp
+    webapp.mount(app)
     app.router.add_route("OPTIONS", "/{tail:.*}", me)
     g("/{tail:.*}", panel)
     return app
