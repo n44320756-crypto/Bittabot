@@ -45,9 +45,8 @@ async def auction(m: Message, state: FSMContext):
     from .h_main import ensure_user
     await state.clear()
     await ensure_user(m.from_user)
-    from .media import banner
-    await banner(m, "auction")
-    await m.answer(await auction_text(), reply_markup=auction_kb(), parse_mode="HTML")
+    from .media import menu
+    await menu(m, "auction", await auction_text(), reply_markup=auction_kb(), parse_mode="HTML")
 
 
 @r.callback_query(F.data == "bid")
@@ -97,9 +96,14 @@ async def bid_amount(m: Message, state: FSMContext, bot: Bot):
             await bot.send_message(prev, f"⚠️ Sizning garovingiz oshirildi! Yangi garov: {amount}⭐. Auksionga qayting!")
         except Exception:
             pass
-    if config.AUCTION_CHANNEL_ID:
+    await announce(bot, f"⭐ {m.from_user.full_name} garovni {amount}⭐ ga oshirdi!")
+
+
+async def announce(bot: Bot, text: str):
+    """Auksion xabarini barcha auksion kanallariga yuboradi."""
+    for ch in list(db.AUCTION_CHANNELS):
         try:
-            await bot.send_message(config.AUCTION_CHANNEL_ID, f"⭐ {m.from_user.full_name} garovni {amount}⭐ ga oshirdi!")
+            await bot.send_message(ch["chat_id"], text)
         except Exception:
             pass
 
@@ -123,12 +127,9 @@ async def watcher(bot: Bot):
                     await bot.send_message(winner, f"🏆 Tabriklaymiz! Siz auksion #{a['id']} g'olibisiz!\n💰 {prize}⭐ yechish balansingizga tushdi.")
                 except Exception:
                     pass
-                if config.AUCTION_CHANNEL_ID:
+                if db.AUCTION_CHANNELS:
                     u = await db.get_user(winner)
-                    try:
-                        await bot.send_message(config.AUCTION_CHANNEL_ID, f"🏆 Auksion #{a['id']} yakunlandi!\nG'olib: {u['name']}\nYutuq: {prize}⭐")
-                    except Exception:
-                        pass
+                    await announce(bot, f"🏆 Auksion #{a['id']} yakunlandi!\nG'olib: {u['name']}\nYutuq: {prize}⭐")
         except Exception as e:
             print("auction watcher error:", e)
         await asyncio.sleep(10)

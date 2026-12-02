@@ -101,6 +101,8 @@ CREATE TABLE IF NOT EXISTS chats (id BIGINT PRIMARY KEY, title TEXT, type TEXT, 
 CREATE TABLE IF NOT EXISTS commissions (id {pk}, user_id BIGINT, source TEXT, amount DOUBLE PRECISION, note TEXT, created_at BIGINT);
 CREATE TABLE IF NOT EXISTS channels (chat_id TEXT PRIMARY KEY, title TEXT, url TEXT, added_at BIGINT);
 CREATE TABLE IF NOT EXISTS deposits (id {pk}, user_id BIGINT, amount DOUBLE PRECISION, created_at BIGINT);
+CREATE TABLE IF NOT EXISTS admins (id BIGINT PRIMARY KEY, added_by BIGINT, added_at BIGINT);
+CREATE TABLE IF NOT EXISTS auction_channels (chat_id TEXT PRIMARY KEY, title TEXT, added_at BIGINT);
 CREATE TABLE IF NOT EXISTS game_stats (user_id BIGINT, game TEXT, games INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, bj INTEGER DEFAULT 0, charlie INTEGER DEFAULT 0, PRIMARY KEY (user_id, game))
 """
 
@@ -148,8 +150,26 @@ async def load_state():
         if row["k"] in DEFAULTS:
             SETTINGS[row["k"]] = row["v"]
     await load_channels()
+    await load_admins()
+    await load_auction_channels()
     BANNED.clear()
     BANNED.update(r["id"] for r in await fetch("SELECT id FROM users WHERE banned=1"))
+
+
+AUCTION_CHANNELS = []  # auksion e'lonlari yuboriladigan kanallar: [{chat_id, title}]
+
+
+async def load_admins():
+    """Adminlar = ADMIN_IDS (egalar, o'chirib bo'lmaydi) + bazadagi qo'shilgan adminlar. To'plam joyida yangilanadi."""
+    ids = {r["id"] for r in await fetch("SELECT id FROM admins")}
+    config.ADMIN_IDS.clear()
+    config.ADMIN_IDS.update(config.OWNER_IDS | ids)
+
+
+async def load_auction_channels():
+    AUCTION_CHANNELS[:] = [dict(r) for r in await fetch("SELECT chat_id, title FROM auction_channels ORDER BY added_at")]
+    if config.AUCTION_CHANNEL_ID and not any(c["chat_id"] == config.AUCTION_CHANNEL_ID for c in AUCTION_CHANNELS):
+        AUCTION_CHANNELS.insert(0, {"chat_id": config.AUCTION_CHANNEL_ID, "title": "ENV kanal"})
 
 
 async def load_channels():

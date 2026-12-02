@@ -1,5 +1,6 @@
 """Bot ichidagi tezkor admin menyusi (/admin) va guruhlarni kuzatish."""
 import asyncio
+from html import escape
 from aiogram import Router, F, Bot
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -29,6 +30,8 @@ class A(StatesGroup):
     chat_msg = State()
     rate = State()
     min_wd = State()
+    ach = State()
+    new_admin = State()
 
 
 # ---------------- guruhlarni kuzatish ----------------
@@ -66,6 +69,7 @@ def menu_kb():
         [("👤 Foydalanuvchi", "adm:user"), ("👥 Guruhlar", "adm:chats:0")],
         [("⚔️ Klanlar", "adm:clans"), ("🎟 Promokod", "adm:promo")],
         [("📢 Xabar yuborish", "adm:bc"), ("⚙️ Sozlamalar", "adm:set")],
+        [("📣 Auksion kanallari", "adm:ach"), ("👮 Adminlar", "adm:admins")],
     ]]
     if config.PANEL_URL:
         rows.append([InlineKeyboardButton(text="💳 To‘lovlar", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app/admin?tab=pay"))])
@@ -446,3 +450,123 @@ async def min_wd_set(m: Message, state: FSMContext):
     await db.set_setting("min_withdraw", int(m.text))
     text, markup = set_view()
     await m.answer(text, reply_markup=markup, parse_mode="HTML")
+
+
+# ---------------- auksion kanallari ----------------
+def ach_view():
+    rows = [[(f"🗑 {c['title'] or c['chat_id']}", f"adm:achdel:{c['chat_id']}")] for c in db.AUCTION_CHANNELS]
+    rows += [[("➕ Kanal qo'shish", "adm:achadd")], BACK]
+    lst = "\n".join(f"• {escape(c['title'] or '')} <code>{c['chat_id']}</code>" for c in db.AUCTION_CHANNELS) or "Hozircha kanal yo'q."
+    return ("📣 <b>Auksion kanallari</b>\n\nAuksion garovlari va g'oliblar shu kanallarga e'lon qilinadi.\n\n"
+            f"{lst}\n\nO'chirish uchun kanal tugmasini bosing."), kb.inline(rows)
+
+
+@r.callback_query(F.data == "adm:ach")
+async def ach(c: CallbackQuery, state: FSMContext):
+    await state.clear()
+    text, markup = ach_view()
+    await c.message.edit_text(text, reply_markup=markup, parse_mode="HTML")
+
+
+@r.callback_query(F.data == "adm:achadd")
+async def ach_add_ask(c: CallbackQuery, state: FSMContext):
+    await state.set_state(A.ach)
+    await c.message.answer("📣 Kanalning @username ini yoki ID sini (-100...) yozing, yoki kanaldan xabarni shu yerga forward qiling.\n\n"
+                           "❗ Avval botni kanalga <b>admin</b> qilib qo'shing.", reply_markup=kb.CANCEL, parse_mode="HTML")
+    await c.answer()
+
+
+@r.message(A.ach)
+async def ach_add(m: Message, state: FSMContext, bot: Bot):
+    origin = m.forward_origin
+    fc = getattr(origin, "chat", None) or getattr(m, "forward_from_chat", None)
+    ref = fc.id if fc else (m.text or "").strip()
+    if isinstance(ref, str) and ref.startswith("https://t.me/"):
+        ref = "@" + ref.split("/")[3]
+    if isinstance(ref, str) and ref.lstrip("-").isdigit():
+        ref = int(ref)
+    try:
+        chat = await bot.get_chat(ref)
+        me = await bot.get_chat_member(chat.id, (await bot.get_me()).id)
+    except Exception:
+        return await m.answer("❌ Kanal topilmadi yoki bot unga qo'shilmagan. Qayta urinib ko'ring.", reply_markup=kb.CANCEL)
+    if chat.type != "channel":
+        return await m.answer("❌ Faqat kanal qo‘shish mumkin.", reply_markup=kb.CANCEL)
+    if me.status not in ("administrator", "creator") or getattr(me, "can_post_messages", True) is False:
+        return await m.answer("❌ Bot bu kanalda admin emas. Botni admin qiling va qayta yuboring.", reply_markup=kb.CANCEL)
+    await state.clear()
+    await db.execute("INSERT INTO auction_channels (chat_id, title, added_at) VALUES (?,?,?) ON CONFLICT (chat_id) DO UPDATE SET title=excluded.title",
+                     str(chat.id), chat.title or "", db.now())
+    await db.load_auction_channels()
+    text, markup = ach_view()
+    await m.answer(f"✅ «{escape(chat.title or '')}» qo'shildi.\n\n" + text, reply_markup=markup, parse_mode="HTML")
+
+
+@r.callback_query(F.data.startswith("adm:achdel:"))
+async def ach_del(c: CallbackQuery, state: FSMContext):
+    cid = c.data.split(":", 2)[2]
+    if cid == config.AUCTION_CHANNEL_ID:
+        return await c.answer("Bu kanal server sozlamasida (AUCTION_CHANNEL_ID) berilgan.", show_alert=True)
+    await db.execute("DELETE FROM auction_channels WHERE chat_id=?", cid)
+    await db.load_auction_channels()
+    await c.answer("🗑 O'chirildi")
+    await ach(c, state)
+
+
+# ---------------- adminlar ----------------
+async def admins_view():
+    rows, lines = [], []
+    for uid in sorted(config.ADMIN_IDS):
+        u = await db.get_user(uid)
+        name = escape(u["name"] or str(uid)) if u else str(uid)
+        if uid in config.OWNER_IDS:
+            lines.append(f"👑 {name} <code>{uid}</code> (asosiy)")
+        else:
+            lines.append(f"👮 {name} <code>{uid}</code>")
+            rows.append([(f"🗑 {name}", f"adm:adel:{uid}")])
+    rows += [[("➕ Admin qo'shish", "adm:aadd")], BACK]
+    return ("👮 <b>Adminlar</b>\n\nQo'shilgan admin botni to'liq boshqara oladi (admin panel ham).\n\n"
+            + "\n".join(lines)), kb.inline(rows)
+
+
+@r.callback_query(F.data == "adm:admins")
+async def admins(c: CallbackQuery, state: FSMContext):
+    await state.clear()
+    text, markup = await admins_view()
+    await c.message.edit_text(text, reply_markup=markup, parse_mode="HTML")
+
+
+@r.callback_query(F.data == "adm:aadd")
+async def admin_add_ask(c: CallbackQuery, state: FSMContext):
+    await state.set_state(A.new_admin)
+    await c.message.answer("👮 Yangi adminning Telegram ID sini yozing yoki uning xabarini forward qiling.\n"
+                           "(U avval botga /start bosgan bo'lishi kerak.)", reply_markup=kb.CANCEL)
+    await c.answer()
+
+
+@r.message(A.new_admin)
+async def admin_add(m: Message, state: FSMContext, bot: Bot):
+    ff = getattr(m.forward_origin, "sender_user", None) or getattr(m, "forward_from", None)
+    uid = ff.id if ff else (int(m.text.strip()) if (m.text or "").strip().isdigit() else None)
+    if not uid:
+        return await m.answer("❗ Raqamli ID yozing (masalan: 123456789).", reply_markup=kb.CANCEL)
+    await state.clear()
+    await db.execute("INSERT INTO admins (id, added_by, added_at) VALUES (?,?,?) ON CONFLICT (id) DO NOTHING", uid, m.from_user.id, db.now())
+    await db.load_admins()
+    try:
+        await bot.send_message(uid, "👑 Siz botga admin qilib tayinlandingiz! /admin buyrug'ini bosing.")
+    except Exception:
+        pass
+    text, markup = await admins_view()
+    await m.answer(f"✅ <code>{uid}</code> admin qilindi.\n\n" + text, reply_markup=markup, parse_mode="HTML")
+
+
+@r.callback_query(F.data.startswith("adm:adel:"))
+async def admin_del(c: CallbackQuery, state: FSMContext):
+    uid = int(c.data.split(":")[2])
+    if uid in config.OWNER_IDS:
+        return await c.answer("Asosiy adminni o'chirib bo'lmaydi.", show_alert=True)
+    await db.execute("DELETE FROM admins WHERE id=?", uid)
+    await db.load_admins()
+    await c.answer("🗑 Adminlikdan olindi")
+    await admins(c, state)

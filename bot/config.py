@@ -1,7 +1,8 @@
 import os
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
-ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x}
+OWNER_IDS = frozenset(int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x)
+ADMIN_IDS = set(OWNER_IDS)   # + bazadagi adminlar (db.load_admins), joyida yangilanadi
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 SQLITE_PATH = os.getenv("SQLITE_PATH", "bot.db")
 CHANNEL_URL = os.getenv("CHANNEL_URL", "https://t.me/AuksionRasmiy")

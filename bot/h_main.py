@@ -8,6 +8,8 @@ from aiogram.utils.formatting import Text
 
 from . import db, kb, config, texts
 
+from .media import edit_menu
+
 r = Router()
 
 
@@ -71,9 +73,8 @@ async def start(m: Message, command: CommandObject, state: FSMContext, bot: Bot)
     u, new = await ensure_user(m.from_user, ref)
     if new and u["ref1"]:
         await reward_refs(bot, m.from_user.id)
-    from .media import banner
-    await banner(m, "main")
-    await m.answer(texts.WELCOME.format(name=m.from_user.full_name), reply_markup=kb.MAIN, parse_mode="HTML")
+    from .media import menu
+    await menu(m, "main", texts.WELCOME.format(name=m.from_user.full_name), reply_markup=kb.MAIN, parse_mode="HTML")
     if arg.startswith("chk_"):
         await redeem_cheque(m, arg[4:])
     elif arg.startswith("clan_") and arg[5:].isdigit():
@@ -95,15 +96,14 @@ async def redeem_cheque(m: Message, code):
 @r.message(F.text == "🏠 Asosiy menyu")
 async def home(m: Message, state: FSMContext):
     await state.clear()
-    from .media import banner
-    await banner(m, "main")
-    await m.answer("🏠 Asosiy menyuga qaytdingiz.", reply_markup=kb.MAIN)
+    from .media import menu
+    await menu(m, "main", "🏠 Asosiy menyuga qaytdingiz.", reply_markup=kb.MAIN)
 
 
 @r.callback_query(F.data == "cancel")
 async def cancel(c: CallbackQuery, state: FSMContext):
     await state.clear()
-    await c.message.edit_text("❌ Amal bekor qilindi.")
+    await edit_menu(c.message, "❌ Amal bekor qilindi.")
 
 
 # ---------------- KABINET ----------------
@@ -127,20 +127,19 @@ async def kabinet_text(uid):
 async def kabinet(m: Message, state: FSMContext):
     await state.clear()
     await ensure_user(m.from_user)
-    from .media import banner
-    await banner(m, "cabinet")
-    await m.answer(await kabinet_text(m.from_user.id), reply_markup=kb.KABINET, parse_mode="HTML")
+    from .media import menu
+    await menu(m, "cabinet", await kabinet_text(m.from_user.id), reply_markup=kb.KABINET, parse_mode="HTML")
 
 
 @r.callback_query(F.data == "kab")
 async def kab_cb(c: CallbackQuery, state: FSMContext):
     await state.clear()
-    await c.message.edit_text(await kabinet_text(c.from_user.id), reply_markup=kb.KABINET, parse_mode="HTML")
+    await edit_menu(c.message, await kabinet_text(c.from_user.id), reply_markup=kb.KABINET, parse_mode="HTML")
 
 
 @r.callback_query(F.data == "dep")
 async def dep(c: CallbackQuery):
-    await c.message.edit_text("⭐ <b>Telegram Stars orqali avtomatik hisob to'ldirish</b>\n\n<i>Qancha Stars depozit qilmoqchisiz?</i>",
+    await edit_menu(c.message, "⭐ <b>Telegram Stars orqali avtomatik hisob to'ldirish</b>\n\n<i>Qancha Stars depozit qilmoqchisiz?</i>",
                               reply_markup=kb.DEPOSIT, parse_mode="HTML")
 
 
@@ -207,7 +206,7 @@ async def nft(c: CallbackQuery):
     if admin:
         rows.append([("🎁 Gift yuborish — Profilni ochish", f"url:tg://user?id={admin}")])
     rows += [[("✅ Gift yubordim", "nftdone")], [("↩️ Orqaga", "dep")]]
-    await c.message.edit_text(
+    await edit_menu(c.message, 
         "🎁 <b>NFT Gift orqali hisob to'ldirish</b>\n\nQanday ishlaydi?\n1️⃣ Quyidagi tugma orqali profilni oching\n"
         "2️⃣ Profilda ⋯ → 🎁 Gift yuborish ni bosing\n3️⃣ Istalgan NFT Giftni o'tkazing\n"
         "4️⃣ Admin giftni tekshirib, bozor narxidan 20% qimmatroq hisoblab balansingizga qo'shadi\n\n"
@@ -222,7 +221,7 @@ async def nftdone(c: CallbackQuery, bot: Bot):
             await bot.send_message(a, f"🎁 {c.from_user.full_name} (<code>{c.from_user.id}</code>) NFT gift yubordim dedi. Tekshiring va /addbal bilan qo'shing.", parse_mode="HTML")
         except Exception:
             pass
-    await c.message.edit_text("✅ Xabaringiz adminga yetkazildi. Tekshiruvdan so'ng balansingizga qo'shiladi.")
+    await edit_menu(c.message, "✅ Xabaringiz adminga yetkazildi. Tekshiruvdan so'ng balansingizga qo'shiladi.")
 
 
 @r.callback_query(F.data == "wd")
@@ -411,7 +410,7 @@ async def faq(c: CallbackQuery):
 
 @r.callback_query(F.data.startswith("faq:"))
 async def faq_item(c: CallbackQuery):
-    await c.message.edit_text(texts.FAQ.get(c.data[4:], "—"), reply_markup=kb.BACK_FAQ)
+    await edit_menu(c.message, texts.FAQ.get(c.data[4:], "—"), reply_markup=kb.BACK_FAQ)
 
 
 TOPS = {
@@ -487,9 +486,8 @@ async def birja_do(m: Message, state: FSMContext):
 
 @r.message(F.text == "🏆 Konkurs")
 async def konkurs(m: Message):
-    from .media import banner
-    await banner(m, "contest")
-    await m.answer("🏆 Konkurslar rasmiy guruhimizda e'lon qilinadi. Kuzatib boring!",
+    from .media import menu
+    await menu(m, "contest", "🏆 Konkurslar rasmiy guruhimizda e'lon qilinadi. Kuzatib boring!",
                    reply_markup=kb.inline([[("👥 Guruhga o'tish", f"url:{config.GROUP_URL}")]]))
 
 

@@ -13,6 +13,8 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 
 from . import db, kb, starstg, config
 
+from .media import edit_menu
+
 r = Router()
 _CACHE = {}
 
@@ -60,9 +62,8 @@ SHOP_KB = InlineKeyboardMarkup(inline_keyboard=[
 async def shop(m: Message, state: FSMContext):
     await state.clear()
     u = await db.get_user(m.from_user.id)
-    from .media import banner
-    await banner(m, "shop")
-    await m.answer("🛍 <b>DO'KON</b>\n\n⭐ Telegram Stars — 50…1000 ta\n💎 Telegram Premium — 3/6/12 oy\n🎮 99+ o'yin: PUBG UC, Free Fire, Mobile Legends va boshqalar\n\n"
+    from .media import menu
+    await menu(m, "shop", "🛍 <b>DO'KON</b>\n\n⭐ Telegram Stars — 50…1000 ta\n💎 Telegram Premium — 3/6/12 oy\n🎮 99+ o'yin: PUBG UC, Free Fire, Mobile Legends va boshqalar\n\n"
                    f"💳 To'lov yechish balansidan: <b>{fmt(u['withdraw_bal'] if u else 0)}⭐</b>\n⚡ Avtomatik yetkazish, xatoda pul qaytadi.",
                    reply_markup=SHOP_KB, parse_mode="HTML")
 
@@ -70,7 +71,7 @@ async def shop(m: Message, state: FSMContext):
 @r.callback_query(F.data == "sh:home")
 async def shop_home(c: CallbackQuery, state: FSMContext):
     await state.clear()
-    await c.message.edit_text("🛍 <b>DO'KON</b>\n\nBo'limni tanlang:", reply_markup=SHOP_KB, parse_mode="HTML")
+    await edit_menu(c.message, "🛍 <b>DO'KON</b>\n\nBo'limni tanlang:", reply_markup=SHOP_KB, parse_mode="HTML")
 
 
 async def stars_price(n: int) -> tuple[int, float]:
@@ -85,7 +86,7 @@ async def stars(c: CallbackQuery):
     if not await guard(c):
         return
     rows = [[(f"⭐ {n} Stars — {(await stars_price(n))[0]}⭐", f"sh:st:{n}")] for n in STAR_PACKS]
-    await c.message.edit_text("⭐ <b>TELEGRAM STARS</b>\n\nPaketni tanlang:", reply_markup=kb.inline(rows + [[("↩️ Orqaga", "sh:home")]]),
+    await edit_menu(c.message, "⭐ <b>TELEGRAM STARS</b>\n\nPaketni tanlang:", reply_markup=kb.inline(rows + [[("↩️ Orqaga", "sh:home")]]),
                               parse_mode="HTML")
 
 
@@ -99,7 +100,7 @@ async def stars_pick(c: CallbackQuery, state: FSMContext):
     await state.update_data(kind="stars", item=str(n), price=price, usdt=usdt)
     me = c.from_user.username
     rows = ([[(f"👤 O'zimga (@{me})", "sh:me")]] if me else []) + [[("❌ Bekor qilish", "sh:home")]]
-    await c.message.edit_text(f"⭐ {n} Stars — <b>{price}⭐</b>\n\nKimga? @username yozing yoki o'zingizni tanlang:",
+    await edit_menu(c.message, f"⭐ {n} Stars — <b>{price}⭐</b>\n\nKimga? @username yozing yoki o'zingizni tanlang:",
                               reply_markup=kb.inline(rows), parse_mode="HTML")
 
 
@@ -111,7 +112,7 @@ async def prem(c: CallbackQuery):
     await usdt_per_star()
     rows = [[(f"💎 {mo} oy — {await to_stars(float(_CACHE['premium'].get(str(mo), 0)))}⭐", f"sh:pm:{mo}")] for mo in (3, 6, 12)
             if str(mo) in _CACHE["premium"]]
-    await c.message.edit_text("💎 <b>TELEGRAM PREMIUM</b>\n\nMuddatni tanlang:", reply_markup=kb.inline(rows + [[("↩️ Orqaga", "sh:home")]]),
+    await edit_menu(c.message, "💎 <b>TELEGRAM PREMIUM</b>\n\nMuddatni tanlang:", reply_markup=kb.inline(rows + [[("↩️ Orqaga", "sh:home")]]),
                               parse_mode="HTML")
 
 
@@ -123,7 +124,7 @@ async def prem_pick(c: CallbackQuery, state: FSMContext):
     await state.update_data(kind="premium", item=str(mo), price=price, usdt=float(_CACHE["premium"][str(mo)]))
     me = c.from_user.username
     rows = ([[(f"👤 O'zimga (@{me})", f"sh:me")]] if me else []) + [[("❌ Bekor qilish", "sh:home")]]
-    await c.message.edit_text(f"💎 Premium {mo} oy — <b>{price}⭐</b>\n\nKimga? @username yozing yoki o'zingizni tanlang:",
+    await edit_menu(c.message, f"💎 Premium {mo} oy — <b>{price}⭐</b>\n\nKimga? @username yozing yoki o'zingizni tanlang:",
                               reply_markup=kb.inline(rows), parse_mode="HTML")
 
 
@@ -167,7 +168,7 @@ async def games(c: CallbackQuery):
     nav.append((f"{page + 1}/{math.ceil(len(gs) / per)}", "noop"))
     if (page + 1) * per < len(gs):
         nav.append(("➡️", f"sh:games:{page + 1}"))
-    await c.message.edit_text("🎮 <b>O'YIN DONATLARI</b>\n\nO'yinni tanlang:", reply_markup=kb.inline(rows + [nav, [("↩️ Orqaga", "sh:home")]]),
+    await edit_menu(c.message, "🎮 <b>O'YIN DONATLARI</b>\n\nO'yinni tanlang:", reply_markup=kb.inline(rows + [nav, [("↩️ Orqaga", "sh:home")]]),
                               parse_mode="HTML")
 
 
@@ -185,7 +186,7 @@ async def game(c: CallbackQuery, state: FSMContext):
         label = f"{x['name'][:26]} — {await to_stars(float(x['price_usdt']))}⭐" if x.get("available", True) else f"🚫 {x['name'][:26]} (tugagan)"
         rows.append([(label, f"sh:d:{i}" if x.get("available", True) else "noop")])
     note = f"\n\nℹ️ {g['notes'][:300]}" if g.get("notes") else ""
-    await c.message.edit_text(f"🎮 <b>{code}</b> — paketni tanlang:{note}", reply_markup=kb.inline(rows + [[("↩️ O'yinlar", "sh:games:0")]]),
+    await edit_menu(c.message, f"🎮 <b>{code}</b> — paketni tanlang:{note}", reply_markup=kb.inline(rows + [[("↩️ O'yinlar", "sh:games:0")]]),
                               parse_mode="HTML")
 
 
@@ -197,7 +198,7 @@ async def den(c: CallbackQuery, state: FSMContext):
         return await c.answer("Qaytadan tanlang.", show_alert=True)
     await state.update_data(kind="game", item=x["name"], usdt=float(x["price_usdt"]), price=await to_stars(float(x["price_usdt"])))
     await state.set_state(Sh.player)
-    await c.message.edit_text(f"🎮 {data['game']} · {x['name']}\n\n🆔 O'yinchi ID raqamingizni yozing:", reply_markup=kb.inline([[("❌ Bekor qilish", "sh:home")]]))
+    await edit_menu(c.message, f"🎮 {data['game']} · {x['name']}\n\n🆔 O'yinchi ID raqamingizni yozing:", reply_markup=kb.inline([[("❌ Bekor qilish", "sh:home")]]))
 
 
 @r.message(Sh.player)
@@ -239,7 +240,7 @@ async def confirm(msg: Message, state: FSMContext, edit=False):
     text = f"🧾 <b>Buyurtmani tasdiqlang</b>\n\n{what}\n👤 Oluvchi: {who}\n💰 Narx: <b>{d['price']}⭐</b>\n\n⚠️ Noto'g'ri ma'lumotga yuborilgan mahsulot qaytarilmaydi."
     markup = kb.inline([[("✅ Tasdiqlash", "sh:ok"), ("❌ Bekor", "sh:home")]])
     if edit:
-        await msg.edit_text(text, reply_markup=markup, parse_mode="HTML")
+        await edit_menu(msg, text, reply_markup=markup, parse_mode="HTML")
     else:
         await msg.answer(text, reply_markup=markup, parse_mode="HTML")
 
@@ -250,10 +251,10 @@ async def place(c: CallbackQuery, state: FSMContext, bot: Bot):
     if not d.get("kind"):
         return await c.answer("Buyurtma eskirgan, qaytadan boshlang.", show_alert=True)
     await state.clear()
-    await c.message.edit_text("⏳ Buyurtma bajarilmoqda...")
+    await edit_menu(c.message, "⏳ Buyurtma bajarilmoqda...")
     oid, text = await submit(bot, c.from_user.id, d)
     if text:
-        await c.message.edit_text(text)
+        await edit_menu(c.message, text)
 
 
 STATUS_PATH = {"game": "/v1/games/orders/{}", "giftcard": "/v1/giftcards/orders/{}", "esim": "/v1/esim/orders/{}",
@@ -415,7 +416,7 @@ async def my(c: CallbackQuery):
     rows = await db.fetch("SELECT id, kind, item, price, status FROM shop_orders WHERE user_id=? ORDER BY id DESC LIMIT 10", c.from_user.id)
     icon = {"completed": "✅", "failed": "❌", "processing": "⏳"}
     t = "\n".join(f"{icon.get(x['status'], '•')} #{x['id']} {x['item']} — {fmt(x['price'])}⭐" for x in rows) or "Hali buyurtma yo'q."
-    await c.message.edit_text(f"📦 <b>Buyurtmalarim</b>\n\n{t}", reply_markup=kb.inline([[("↩️ Orqaga", "sh:home")]]), parse_mode="HTML")
+    await edit_menu(c.message, f"📦 <b>Buyurtmalarim</b>\n\n{t}", reply_markup=kb.inline([[("↩️ Orqaga", "sh:home")]]), parse_mode="HTML")
 
 
 @r.callback_query(F.data == "noop")
