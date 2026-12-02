@@ -1,0 +1,24 @@
+name: Railway deploy
+# main ga har bir push Railway'da yangi deployni boshlaydi (Railway'ning o'zi bu repoga ulanmagan).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: railway-deploy
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy this commit
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          SERVICE_ID: 0c9bda1a-cb20-45b8-927b-bcae3b756acb
+          ENVIRONMENT_ID: 9b2fa759-c4c9-4dea-95e3-7b5f4beb5375
+        run: |
+          test -n "$RAILWAY_TOKEN" || { echo "RAILWAY_TOKEN secret yo'q"; exit 1; }
+          body=$(printf '{"query":"mutation { serviceInstanceDeployV2(serviceId: \\"%s\\", environmentId: \\"%s\\", commitSha: \\"%s\\") }"}' "$SERVICE_ID" "$ENVIRONMENT_ID" "$GITHUB_SHA")
+          out=$(curl -sS https://backboard.railway.com/graphql/v2 -H "Authorization: Bearer $RAILWAY_TOKEN" -H "Content-Type: application/json" -d "$body")
+          echo "$out"
+          echo "$out" | grep -q '"serviceInstanceDeployV2":"' || exit 1

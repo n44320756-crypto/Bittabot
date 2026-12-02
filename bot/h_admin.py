@@ -74,7 +74,7 @@ def menu_kb():
     if config.PANEL_URL:
         rows.append([InlineKeyboardButton(text="💳 To‘lovlar", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app/admin?tab=pay"))])
         rows.append([InlineKeyboardButton(text="🛍 Do‘kon boshqaruvi", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app/admin"))])
-        rows.insert(0, [InlineKeyboardButton(text="🖥 To'liq admin panel", web_app=WebAppInfo(url=config.PANEL_URL))])
+        rows.insert(0, [InlineKeyboardButton(text="🖥 To'liq admin panel", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app/admin"))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

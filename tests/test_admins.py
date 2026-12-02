@@ -48,6 +48,29 @@ class AdminAndMediaRules(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.get("/api/stats", headers=headers)).status, 403)
             self.assertIn(777, config.ADMIN_IDS)
 
+    async def test_panel_adds_and_removes_admins_but_never_the_owner(self):
+        for uid in (777, 555, 999):
+            await db.execute("DELETE FROM users WHERE id=?", uid)
+            await db.execute("INSERT INTO users (id, name, created_at) VALUES (?,?,?)", uid, f"u{uid}", 0)
+        async with TestClient(TestServer(api.build(FakeBot()))) as client:
+            owner = {"Authorization": "tma " + init_data(777)}
+            other = {"Authorization": "tma " + init_data(999)}
+            url = "/wapi/admin/admins"
+            # begona odam admin qo'sha olmaydi
+            self.assertEqual((await client.post(url, headers=other, json={"action": "add", "id": "999"})).status, 403)
+            self.assertNotIn(999, config.ADMIN_IDS)
+            r = await (await client.post(url, headers=owner, json={"action": "add", "id": "555"})).json()
+            self.assertIn({"id": 555, "name": "u555", "owner": False}, r["data"]["admins"])
+            self.assertEqual((await client.get("/api/stats", headers={"Authorization": "tma " + init_data(555)})).status, 200)
+            # asosiy admin o'chirilmaydi, hatto boshqa admin so'rasa ham
+            added = {"Authorization": "tma " + init_data(555)}
+            self.assertEqual((await client.post(url, headers=added, json={"action": "remove", "id": "777"})).status, 400)
+            self.assertIn(777, config.ADMIN_IDS)
+            self.assertEqual((await client.post(url, headers=owner, json={"action": "add", "id": "abc"})).status, 400)
+            await client.post(url, headers=owner, json={"action": "remove", "id": "555"})
+            self.assertNotIn(555, config.ADMIN_IDS)
+            self.assertEqual((await client.get(url, headers=added)).status, 403)
+
     async def test_auction_announcements_reach_all_saved_channels(self):
         for cid in ("-100101", "-100202", "-100303"):
             await db.execute("INSERT INTO auction_channels (chat_id,title,added_at) VALUES (?,?,?)", cid, cid, 0)

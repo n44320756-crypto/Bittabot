@@ -63,7 +63,7 @@ def _shop_open():
 async def me(request):
     u = await db.get_user(request["uid"])
     return ok({"id": u["id"], "name": u.get("name"), "game_bal": round(u["game_bal"] or 0, 2),
-               "withdraw_bal": round(u["withdraw_bal"] or 0, 2), "admin": request["uid"] in config.ADMIN_IDS,
+               "withdraw_bal": round(u["withdraw_bal"] or 0, 2), "admin": request["uid"] in config.ADMIN_IDS, "owner": request["uid"] in config.OWNER_IDS,
                "shop_open": _shop_open()})
 
 
@@ -338,6 +338,73 @@ async def admin_payments(request):
                "deposits": [dict(r) for r in deposits], "pending": [dict(r) for r in pending]})
 
 
+async def admin_list():
+    """Adminlar ro'yxati: asosiylari (server sozlamasidagi) o'chirilmaydi."""
+    out = []
+    for uid in sorted(config.ADMIN_IDS):
+        u = await db.get_user(uid)
+        out.append({"id": uid, "name": (u or {}).get("name") or "", "owner": uid in config.OWNER_IDS})
+    return out
+
+
+def admin_id(text) -> int:
+    t = str(text or "").strip()
+    if not t.isdigit() or not 1 <= int(t) < 10 ** 15:
+        raise ValueError("Telegram ID faqat raqamlardan iborat bo'ladi")
+    return int(t)
+
+
+async def admin_admins(request):
+    _admin_only(request)
+    note = None
+    if request.method == "POST":
+        b = await jbody(request)
+        uid = admin_id(b.get("id"))
+        if b.get("action") == "remove":
+            if uid in config.OWNER_IDS:
+                return err("Asosiy adminni o'chirib bo'lmaydi")
+            await db.execute("DELETE FROM admins WHERE id=?", uid)
+            await db.load_admins()
+        else:
+            if uid in config.ADMIN_IDS:
+                return err("Bu foydalanuvchi allaqachon admin")
+            await db.execute("INSERT INTO admins (id, added_by, added_at) VALUES (?,?,?)", uid, request["uid"], db.now())
+            await db.load_admins()
+            try:
+                await request.app["bot"].send_message(uid, "👮 Siz admin etib tayinlandingiz. Boshqaruv: /admin")
+            except Exception:
+                note = "Admin qo'shildi, lekin unga xabar yetmadi — u botga /start bosishi kerak."
+    return ok({"admins": await admin_list(), "note": note})
+
+
+async def admin_auction(request):
+    """Auksion e'lonlari chiqadigan kanallar."""
+    _admin_only(request)
+    if request.method == "POST":
+        b = await jbody(request)
+        bot = request.app["bot"]
+        if b.get("action") == "remove":
+            cid = str(b["chat_id"])
+            if cid == config.AUCTION_CHANNEL_ID:
+                return err("Bu kanal server sozlamasida berilgan, bu yerdan o'chmaydi")
+            await db.execute("DELETE FROM auction_channels WHERE chat_id=?", cid)
+        else:
+            ref = channel_ref(b.get("chat"))
+            try:
+                chat = await bot.get_chat(int(ref) if ref.lstrip("-").isdigit() else ref)
+                me = await bot.get_chat_member(chat.id, bot.id)
+            except Exception:
+                return err("Kanal topilmadi. Avval botni kanalga admin qilib qo'shing.")
+            if chat.type != "channel":
+                return err("Faqat kanal qo'shish mumkin")
+            if me.status not in ("administrator", "creator") or getattr(me, "can_post_messages", True) is False:
+                return err("Bot bu kanalda admin emas yoki xabar yoza olmaydi")
+            await db.execute("DELETE FROM auction_channels WHERE chat_id=?", str(chat.id))
+            await db.execute("INSERT INTO auction_channels (chat_id, title, added_at) VALUES (?,?,?)", str(chat.id), chat.title or "", db.now())
+        await db.load_auction_channels()
+    return ok({"channels": [dict(c, fixed=c["chat_id"] == config.AUCTION_CHANNEL_ID) for c in db.AUCTION_CHANNELS]})
+
+
 async def page(request):
     tail = request.match_info.get("tail", "")
     f = (APP_DIR / tail).resolve()
@@ -364,6 +431,10 @@ def mount(app: web.Application):
     p("/wapi/admin/channels", admin_channels)
     g("/wapi/admin/payments", admin_payments)
     p("/wapi/admin/payments", admin_payments)
+    g("/wapi/admin/admins", admin_admins)
+    p("/wapi/admin/admins", admin_admins)
+    g("/wapi/admin/auction", admin_auction)
+    p("/wapi/admin/auction", admin_auction)
     g("/wapi/admin", admin)
     p("/wapi/admin", admin)
     g("/app", page)

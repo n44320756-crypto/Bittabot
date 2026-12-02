@@ -36,7 +36,7 @@ h2{font-size:18px;margin:14px 0 10px}
 .spin{animation:sp .5s linear infinite;display:inline-block}@keyframes sp{to{transform:rotate(360deg)}}
 .item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
 .item .p{color:var(--gold);font-weight:700;white-space:nowrap}
-input{width:100%;background:#0f1222;border:1px solid var(--line);border-radius:12px;color:var(--txt);padding:12px;font:inherit;margin-top:8px}
+input,textarea{width:100%;background:#0f1222;border:1px solid var(--line);border-radius:12px;color:var(--txt);padding:12px;font:inherit;margin-top:8px}
 .muted{color:var(--mut);font-size:13px}
 .st{font-size:12px;padding:2px 8px;border-radius:999px;background:#262a42;white-space:nowrap}
 .st.completed{background:#0f3b2c;color:var(--ok)}.st.failed{background:#3b1414;color:var(--bad)}
@@ -209,13 +209,141 @@ async function orders(){
 }
 
 /* ---------- Admin ---------- */
-const ADM_TABS = [["shop","🛍 Do'kon"],["channels","📢 Kanallar"],["pay","💳 To'lovlar"]];
-let admTab = new URLSearchParams(location.search).get("tab") === "pay" ? "pay" : "shop";
-function admHead(){ return `<h2>⚙️ Admin</h2><div class="tabs">${ADM_TABS.map(t=>`<button class="chip ${t[0]===admTab?"on":""}" data-at="${t[0]}">${t[1]}</button>`).join("")}</div><div id="ad" class="muted" style="margin-top:12px">Yuklanmoqda…</div>`; }
+const ADM_TABS = [["stats","📊 Statistika"],["users","👤 Foydalanuvchilar"],["pay","💳 To'lovlar"],["shop","🛍 Do'kon"],["channels","📢 Majburiy obuna"],["auction","📣 Auksion kanallari"],["admins","👮 Adminlar"],["promo","🎟 Promokod"],["bc","✉️ Xabar yuborish"],["chats","👥 Guruhlar"],["clans","⚔️ Klanlar"],["set","⚙️ Sozlamalar"]];
+const ADM_FN = {stats:admStats, users:admUsers, pay:admPay, shop:admShop, channels:admChannels, auction:admAuction, admins:admAdmins, promo:admPromo, bc:admBc, chats:admChats, clans:admClans, set:admSet};
+let admTab = new URLSearchParams(location.search).get("tab"); if(!ADM_FN[admTab]) admTab = "stats";
+function admHead(){ return `<h2>⚙️ Admin panel</h2><div class="tabs">${ADM_TABS.map(t=>`<button class="chip ${t[0]===admTab?"on":""}" data-at="${t[0]}">${t[1]}</button>`).join("")}</div><div id="ad" class="muted" style="margin-top:12px">Yuklanmoqda…</div>`; }
 async function admin(post){
   V.innerHTML = admHead();
   V.querySelectorAll("[data-at]").forEach(b=>b.onclick=()=>{ admTab=b.dataset.at; admin(); });
-  try{ await ({shop:admShop, channels:admChannels, pay:admPay})[admTab](post); }catch(e){ const a=$("#ad"); if(a) a.textContent = e.message; toast(e.message); }
+  const on = V.querySelector(".tabs .on"); if(on) on.scrollIntoView({block:"nearest", inline:"center"});
+  try{ await ADM_FN[admTab](post); }catch(e){ const a=$("#ad"); if(a) a.textContent = e.message; toast(e.message); }
+}
+const n0 = x => Math.round(+x || 0).toLocaleString("ru-RU");
+const when = t => new Date(t*1000).toLocaleString();
+const kpi = (t, v, sub) => `<div class="bal"><span>${t}</span><b>${v}</b><span>${sub||""}</span></div>`;
+const AD = () => { const ad = $("#ad"); ad.className = ""; return ad; };
+/* /api/... ga yozib, shu bo'limni yangilaydi */
+async function act(path, body, msg){ try{ await api(path, body); toast(msg || "✅ Bajarildi"); haptic("success"); return true; }catch(e){ toast(e.message); haptic("error"); return false; } }
+
+async function admStats(){
+  const d = await api("/api/stats"); const g = d.games_today || {};
+  AD().innerHTML = `<div class="kpi">
+    ${kpi("👥 Foydalanuvchilar", n0(d.users), "+"+n0(d.users_today)+" · 24 soat")}
+    ${kpi("🚫 Bloklangan", n0(d.banned), "")}
+    ${kpi("💰 Komissiya · jami", n0(d.fee_total)+"⭐", "+"+n0(d.fee_today)+"⭐ · 24 soat")}
+    ${kpi("📤 Kutilayotgan yechish", n0(d.pending_sum)+"⭐", n0(d.pending_count)+" ta so'rov")}
+    ${kpi("🎮 O'yin balanslari", n0(d.game_bal)+"⭐", "foydalanuvchilarda")}
+    ${kpi("💳 Yechish balanslari", n0(d.withdraw_bal)+"⭐", "foydalanuvchilarda")}
+    ${kpi("📥 Sarmoya", n0(d.invest)+"⭐", "jami")}
+    ${kpi("📤 Yechilgan", n0(d.withdrawn)+"⭐", "jami")}
+    ${kpi("🎲 O'yinlar · 24 soat", n0(g.n), "tikildi "+n0(g.stake)+"⭐ · yutildi "+n0(g.win)+"⭐")}
+    ${kpi("👥 Guruh / ⚔️ Klan", n0(d.chats)+" / "+n0(d.clans), d.maintenance ? "🛠 Texnik tanaffus YOQIQ" : "Bot ishlayapti")}</div>
+   <h2>Komissiya manbalari</h2>${(d.fee_by_source||[]).map(x=>`<div class="item" style="cursor:default"><span>${esc(x.source)}<br><small class="muted">${n0(x.n)} ta</small></span><span class="p">${n0(x.total)}⭐</span></div>`).join("") || `<div class="muted">Hali komissiya yo'q.</div>`}
+   <h2>O'yinlar bo'yicha</h2>${(d.games||[]).map(x=>`<div class="item" style="cursor:default"><span>${esc(x.game)}<br><small class="muted">${n0(x.n)} ta o'yin · tikildi ${n0(x.stake)}⭐</small></span><span class="p">${n0(x.stake-x.win)}⭐</span></div>`).join("") || `<div class="muted">Hali o'yin yo'q.</div>`}`;
+}
+
+let uq = "", usort = "new";
+async function admUsers(){
+  const ad = AD();
+  ad.innerHTML = `<input id="uq" placeholder="Ism yoki ID bo'yicha qidirish" value="${esc(uq)}">
+   <div class="row">${[["new","Yangi"],["balance","O'yin balansi"],["withdraw","Yechish balansi"],["invest","Sarmoya"]].map(x=>`<button class="chip mini ${x[0]===usort?"on":""}" data-us="${x[0]}">${x[1]}</button>`).join("")}</div><div id="ul" class="muted">Yuklanmoqda…</div>`;
+  const load = async () => {
+    try{
+      const d = await api(`/api/users?q=${encodeURIComponent(uq)}&sort=${usort}`); const ul = $("#ul"); if(!ul) return; ul.className = "";
+      ul.innerHTML = `<p class="muted" style="margin-bottom:8px">Topildi: ${n0(d.total)}</p>` + (d.rows.map(u=>`<div class="item" data-u="${u.id}"><span>${u.banned?"🚫 ":""}${esc(u.name||"—")}<br><small class="muted">ID ${u.id}</small></span><span class="p">${n0(u.game_bal)}⭐ / ${n0(u.withdraw_bal)}⭐</span></div>`).join("") || `<div class="muted">Topilmadi</div>`);
+      ul.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>admUser(b.dataset.u));
+    }catch(e){ const ul=$("#ul"); if(ul) ul.textContent = e.message; }
+  };
+  let t; $("#uq").oninput = e => { uq = e.target.value.trim(); clearTimeout(t); t = setTimeout(load, 350); };
+  ad.querySelectorAll("[data-us]").forEach(b=>b.onclick=()=>{ usort=b.dataset.us; admUsers(); });
+  await load();
+}
+async function admUser(id){
+  const ad = AD(); ad.innerHTML = `<div class="muted">Yuklanmoqda…</div>`;
+  let d; try{ d = await api("/api/users/"+id); }catch(e){ ad.textContent = e.message; return; }
+  const u = d.user;
+  ad.innerHTML = `<div class="stage" style="text-align:left;margin-top:0"><b>${u.banned?"🚫 ":""}${esc(u.name||"—")}</b><div class="muted">ID ${u.id} · ro'yxatdan o'tgan ${when(u.created_at)}</div>
+     <div class="muted" style="margin-top:6px">Referallar: ${n0(d.refs)}${d.inviter?` · taklif qilgan: ${esc(d.inviter.name||d.inviter.id)}`:""}${d.clan?` · klan: ${esc(d.clan.name)}`:""}</div></div>
+   <div class="kpi" style="margin-top:10px">${kpi("🎮 O'yin balansi", n0(u.game_bal)+"⭐")}${kpi("💳 Yechish balansi", n0(u.withdraw_bal)+"⭐")}${kpi("📥 Sarmoya", n0(u.invest)+"⭐")}${kpi("📤 Yechilgan", n0(u.withdrawn)+"⭐")}</div>
+   <h2>Balansni o'zgartirish</h2>
+   <div class="row">${[["game","O'yin balansi"],["withdraw","Yechish balansi"],["ms","MultiStars"]].map((x,i)=>`<button class="chip mini ${i?"":"on"}" data-bk="${x[0]}">${x[1]}</button>`).join("")}</div>
+   <input id="ba" type="number" placeholder="Miqdor: 100 qo'shadi, -100 ayiradi"><button class="btn" id="bgo">💰 Qo'llash</button>
+   <h2>Xabar yuborish</h2><input id="um" placeholder="Foydalanuvchiga xabar matni"><button class="btn ghost" id="ugo">✉️ Yuborish</button>
+   <button class="btn ghost" id="uban">${u.banned?"✅ Blokdan chiqarish":"🚫 Bloklash"}</button>
+   <h2>Oxirgi yechishlar</h2>${d.withdrawals.map(w=>`<div class="item" style="cursor:default"><span>#${w.id}<br><small class="muted">${when(w.created_at)}</small></span><span><span class="p">${n0(w.amount)}⭐</span> <span class="st ${esc(w.status)}">${esc(w.status)}</span></span></div>`).join("") || `<div class="muted">Yo'q</div>`}
+   <h2>Oxirgi o'yinlar</h2>${d.games.map(x=>`<div class="item" style="cursor:default"><span>${esc(x.game)}<br><small class="muted">${when(x.created_at)}</small></span><span class="p">${n0(x.stake)}⭐ → ${n0(x.win)}⭐</span></div>`).join("") || `<div class="muted">Yo'q</div>`}${BACK}`;
+  back(()=>admin());
+  let kind = "game";
+  ad.querySelectorAll("[data-bk]").forEach(b=>b.onclick=()=>{ kind=b.dataset.bk; ad.querySelectorAll("[data-bk]").forEach(x=>x.classList.toggle("on", x===b)); });
+  $("#bgo").onclick = async () => { const a = parseFloat($("#ba").value); if(!a) return toast("Miqdorni yozing"); if(await act("/api/users/"+id, {action:"balance", kind, amount:a})) admUser(id); };
+  $("#ugo").onclick = async () => { const t = $("#um").value.trim(); if(!t) return toast("Matn yozing"); if(await act("/api/users/"+id, {action:"message", text:t}, "✅ Yuborildi")) $("#um").value=""; };
+  $("#uban").onclick = async () => { if(await act("/api/users/"+id, {action: u.banned?"unban":"ban"})) admUser(id); };
+}
+
+async function admAdmins(post){
+  const d = await api("/wapi/admin/admins", post);
+  AD().innerHTML = `<p class="muted">Admin botni to'liq boshqaradi: balans, to'lovlar, kanallar va shu panel. Faqat ishonchli odamni qo'shing.</p>
+   ${d.note?`<div class="box">⚠️ ${esc(d.note)}</div>`:""}
+   <div style="margin-top:10px">${d.admins.map(a=>`<div class="item" style="cursor:default"><span>${a.owner?"👑":"👮"} ${esc(a.name||"Ismi noma'lum")}<br><small class="muted">ID ${a.id}${a.owner?" · asosiy admin":""}</small></span>${a.owner?"":`<button class="chip mini" data-ra="${a.id}">O'chirish</button>`}</div>`).join("")}</div>
+   <h2>Admin qo'shish</h2><input id="aid" inputmode="numeric" placeholder="Telegram ID, masalan 123456789"><p class="muted" style="margin-top:6px">ID ni 👤 Foydalanuvchilar bo'limidan yoki @userinfobot orqali bilish mumkin.</p><button class="btn" id="aadd">➕ Admin qilish</button>`;
+  document.querySelectorAll("[data-ra]").forEach(b=>b.onclick=()=>admin({action:"remove", id:b.dataset.ra}));
+  $("#aadd").onclick = () => { const v=$("#aid").value.trim(); if(!/^\d+$/.test(v)) return toast("ID faqat raqam bo'ladi"); admin({action:"add", id:v}); };
+  if(post) toast("✅ Saqlandi");
+}
+async function admAuction(post){
+  const d = await api("/wapi/admin/auction", post);
+  AD().innerHTML = `<p class="muted">Auksion garovlari va g'oliblar shu kanallarga e'lon qilinadi. Bot kanalda admin bo'lishi va xabar yoza olishi kerak.</p>
+   <div style="margin-top:10px">${d.channels.map(c=>`<div class="item" style="cursor:default"><span>📣 ${esc(c.title||"Kanal")}<br><small class="muted">${esc(c.chat_id)}</small></span>${c.fixed?`<small class="muted">server sozlamasi</small>`:`<button class="chip mini" data-rm="${esc(c.chat_id)}">O'chirish</button>`}</div>`).join("") || `<div class="muted">Kanal yo'q — e'lonlar hech qayerga chiqmaydi.</div>`}</div>
+   <h2>Kanal qo'shish</h2><input id="ch" placeholder="@kanal yoki -100… ID"><button class="btn" id="chadd">➕ Qo'shish</button>`;
+  document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>admin({action:"remove", chat_id:b.dataset.rm}));
+  $("#chadd").onclick = () => { const v=$("#ch").value.trim(); if(!v) return toast("Kanalni yozing"); admin({action:"add", chat:v}); };
+  if(post) toast("✅ Saqlandi");
+}
+async function admPromo(){
+  const rows = await api("/api/promos");
+  AD().innerHTML = `<div>${rows.map(p=>`<div class="item" style="cursor:default"><span>🎟 <b>${esc(p.code)}</b><br><small class="muted">${n0(p.amount)}⭐ · ishlatildi ${n0(p.used)} · qoldi ${n0(p.uses_left)}</small></span><button class="chip mini" data-pd="${esc(p.code)}">O'chirish</button></div>`).join("") || `<div class="muted">Promokod yo'q.</div>`}</div>
+   <h2>Yangi promokod</h2><input id="pc" placeholder="Kod, masalan BONUS2026"><input id="pa" type="number" placeholder="Har biriga necha ⭐"><input id="pu" type="number" placeholder="Necha kishi ishlata oladi"><button class="btn" id="padd">➕ Yaratish</button>`;
+  document.querySelectorAll("[data-pd]").forEach(b=>b.onclick=async()=>{ if(await act("/api/promos", {action:"delete", code:b.dataset.pd})) admin(); });
+  $("#padd").onclick = async () => { const code=$("#pc").value.trim(), amount=+$("#pa").value, uses=+$("#pu").value; if(!code||!(amount>0)||!(uses>0)) return toast("Hamma maydonni to'ldiring"); if(await act("/api/promos", {code, amount, uses}, "✅ Yaratildi")) admin(); };
+}
+let bcTimer = null;
+async function admBc(){
+  const st = await api("/api/broadcast"); clearTimeout(bcTimer);
+  let target = "users";
+  AD().innerHTML = `${st.running?`<div class="box">⏳ Yuborilmoqda: ${n0(st.sent)} / ${n0(st.total)} · xato ${n0(st.failed)}</div>`:(st.total?`<div class="box">Oxirgi yuborish: ${n0(st.sent)} ta yetdi, ${n0(st.failed)} ta yetmadi.</div>`:"")}
+   <h2>Kimga</h2><div class="row"><button class="chip on" data-bt="users">👤 Foydalanuvchilar</button><button class="chip" data-bt="chats">👥 Guruhlar</button></div>
+   <textarea id="bt" rows="6" placeholder="Xabar matni"></textarea><button class="btn" id="bgo2">📢 Hammaga yuborish</button>`;
+  document.querySelectorAll("[data-bt]").forEach(b=>b.onclick=()=>{ target=b.dataset.bt; document.querySelectorAll("[data-bt]").forEach(x=>x.classList.toggle("on", x===b)); });
+  $("#bgo2").onclick = async () => { const text=$("#bt").value.trim(); if(!text) return toast("Matn yozing"); if(!confirm("Xabar hammaga yuborilsinmi?")) return; if(await act("/api/broadcast", {text, target}, "📢 Yuborish boshlandi")) admin(); };
+  if(st.running) bcTimer = setTimeout(()=>{ if(admTab==="bc" && $("#bt") && !$("#bt").value) admin(); }, 3000);
+}
+async function admChats(){
+  const rows = await api("/api/chats");
+  AD().innerHTML = rows.map(c=>`<div class="item ord"><div class="top"><span>${c.blocked?"🚫":(c.active?"🟢":"⚪️")} ${esc(c.title||"—")}<br><small class="muted">${esc(c.type||"")}${c.username?" · @"+esc(c.username):""} · ${n0(c.members)} a'zo${c.is_admin?" · bot admin":""}</small></span></div>
+     <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${c.active?`<button class="chip mini" data-ca="leave" data-c="${c.id}">Chiqish</button>`:""}${c.blocked?`<button class="chip mini" data-ca="unblock" data-c="${c.id}">Blokdan chiqarish</button>`:`<button class="chip mini" data-ca="block" data-c="${c.id}">Bloklash</button>`}${c.active?`<button class="chip mini" data-ca="refresh" data-c="${c.id}">A'zolarni yangilash</button>`:""}</div></div>`).join("") || `<div class="muted">Bot hali hech qaysi guruhga qo'shilmagan.</div>`;
+  document.querySelectorAll("[data-ca]").forEach(b=>b.onclick=async()=>{ if(await act("/api/chats/"+b.dataset.c, {action:b.dataset.ca})) admin(); });
+}
+async function admClans(){
+  const rows = await api("/api/clans");
+  AD().innerHTML = rows.map(c=>`<div class="item" style="cursor:default"><span>⚔️ ${esc(c.name)}<br><small class="muted">${n0(c.members)} a'zo · egasi ${esc(c.owner_name||c.owner)}</small></span><button class="chip mini" data-cd="${c.id}">O'chirish</button></div>`).join("") || `<div class="muted">Klan yo'q.</div>`;
+  document.querySelectorAll("[data-cd]").forEach(b=>b.onclick=async()=>{ if(!confirm("Klan o'chirilsinmi?")) return; if(await act("/api/clans/"+b.dataset.cd, {action:"delete"})) admin(); });
+}
+async function admSet(){
+  const d = await api("/api/settings"); const on = k => d[k] === "1";
+  const sw = (k, t, sub) => `<div class="switch"><span>${t}${sub?`<br><small class="muted">${sub}</small>`:""}</span><button class="chip ${on(k)?"on":""}" data-sk="${k}">${on(k)?"Yoqiq":"O'chiq"}</button></div>`;
+  AD().innerHTML = `
+   ${sw("maintenance","🛠 Texnik tanaffus","Yoqilsa bot adminlardan boshqa hech kimga javob bermaydi")}
+   <h2>Komissiya</h2>
+   <div class="switch"><span>Komissiya foizi<br><small class="muted">0 dan 50 gacha</small></span><span style="display:flex;gap:6px;align-items:center"><input id="fr" type="number" step="0.5" min="0" max="50" value="${Math.round(d.fee_rate*1000)/10}" style="width:90px;margin:0"><button class="chip" id="frs">Saqlash</button></span></div>
+   ${sw("fee_win","Yutuqdan olinadi")}${sw("fee_withdraw","Yechishdan olinadi")}${sw("fee_transfer","O'tkazmadan olinadi")}${sw("fee_deposit","To'ldirishdan olinadi")}
+   <h2>Yechish</h2>
+   <div class="switch"><span>Eng kam yechish miqdori<br><small class="muted">Stars</small></span><span style="display:flex;gap:6px;align-items:center"><input id="mw" type="number" min="1" value="${esc(d.min_withdraw)}" style="width:90px;margin:0"><button class="chip" id="mws">Saqlash</button></span></div>
+   <p class="muted" style="margin-top:12px">Do'kon, avto-yechish va rasmlar — 🛍 Do'kon bo'limida.</p>`;
+  const save = async b => { if(await act("/api/settings", b, "✅ Saqlandi")) admin(); };
+  document.querySelectorAll("[data-sk]").forEach(b=>b.onclick=()=>save({[b.dataset.sk]: !on(b.dataset.sk)}));
+  $("#frs").onclick = () => { const v=+$("#fr").value; if(!(v>=0&&v<=50)) return toast("0 dan 50 gacha"); save({fee_rate: v/100}); };
+  $("#mws").onclick = () => { const v=+$("#mw").value; if(!(v>=1)) return toast("Kamida 1"); save({min_withdraw: v}); };
 }
 const onoff = (id, off) => `<button class="chip ${off?"":"on"}" id="${id}">${off?"O'chiq":"Yoqiq"}</button>`;
 async function admShop(post){
@@ -250,7 +378,6 @@ async function admChannels(post){
 }
 async function admPay(post){
   const d = await api("/wapi/admin/payments", post); const ad = $("#ad"); ad.className="";
-  const when = t => new Date(t*1000).toLocaleString();
   ad.innerHTML = `<div class="kpi">
      <div class="bal"><span>📥 Kirim · 24 soat</span><b>${Math.round(d.dep_today.s)}⭐</b><span>${d.dep_today.n} ta</span></div>
      <div class="bal"><span>📥 Kirim · jami</span><b>${Math.round(d.dep_total.s)}⭐</b><span>${d.dep_total.n} ta</span></div>
