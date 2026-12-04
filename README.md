@@ -12,20 +12,13 @@ Telegram Stars bilan ishlaydigan auksion va o'yinlar boti (aiogram 3, Python 3.1
 - **📊 Statistika** — loyiha statistikasi, FAQ, top ro'yxatlar.
 - **✨ 2-Qism** — kunlik bonus, Birja (100💎 = 1⭐), konkurs, pullik reklama tarqatish.
 
-## 📱 Mini App (/app)
-Telegram chatidagi **Do‘kon** menyu tugmasi `PANEL_URL/app` ni ochadi (faqat xaridlar; o'yinlar botning o'zida). Admin bo'limi `/admin` menyusidagi **💳 To‘lovlar** va **🛍 Do‘kon boshqaruvi** tugmalaridan (`/app/admin`) ochiladi:
-- **Do'kon** — ⭐ Telegram Stars (50/100/250/500/1000), 💎 Premium, 🎮 o'yin donatlari. To'lov yechish balansidan, StarsTG orqali avtomatik.
-- **Do'kon (qo'shimcha)** — 🎁 gift card kodlari, 📶 eSIM, 📱 Telegram uchun virtual raqamlar. Kod / o'rnatish ma'lumoti / raqam va SMS kod botga xabar bo'lib keladi va «Buyurtmalarim»da saqlanadi. Berilgan raqam uchun to'lov qaytarilmaydi.
-- **Buyurtmalarim** — oxirgi 30 ta buyurtma holati va yetkazilgan ma'lumot.
-- **Admin → Kanallar** — majburiy obuna kanallari (bot kanalda admin bo'lishi kerak). Ro'yxat bo'sh bo'lsa obuna talab qilinmaydi.
-- **Admin → To'lovlar** — to'ldirishlar, kutilayotgan yechish so'rovlarini tasdiqlash / rad etish.
-
-Bot menyularida (Bosh menyu, Auksion, Kabinet, O'yinlar, Market, Do'kon) banner-rasmlar chiqadi; Admin → Do'kon ichida o'chiriladi. Rasmlar: `bot/webapp/img/`.
-- **Admin** (faqat `ADMIN_IDS`) — StarsTG balansi, sotuvlar, narx ustamasi, do'kon va avto-yechishni yoqish/o'chirish.
+## Do‘kon va rasmlar
+Do‘kon bot chatida ishlaydi. Buyurtmalar, o‘yinlar, to‘lovlar va boshqaruv Telegram menyularida qoladi. Mini app va uning HTTP manzillari olib tashlangan.
+Bot menyularidagi rasm va matn bitta xabarda yuboriladi. Rasmlar: `bot/img/`.
 
 ## Admin
 - **/admin** — tugmali tezkor menyu: statistika, yechish so'rovlari, foydalanuvchi (balans, blok, xabar), guruhlar, klanlar, promokod, hammaga xabar, sozlamalar.
-- **🖥 To'liq admin panel** — /admin ichidagi tugma Telegram Mini App ni ochadi (faqat `ADMIN_IDS` dagi adminlar kira oladi; kirish Telegram imzosi bilan tekshiriladi).
+- **Auksion kanallari va Adminlar** — `/admin` ichida kanal va admin qo‘shish/o‘chirish. Asosiy adminlar o‘chirilmaydi.
 - **Ulush (komissiya)** — egasi har bir foydadan 15% oladi: o'yin/auksion yutug'i, yechish va o'tkazmalardan. Foiz va qayerdan olinishi Sozlamalarda o'zgartiriladi.
 - Eski buyruqlar ham ishlaydi: `/addbal ID miqdor [game|withdraw|ms]`, `/newpromo KOD miqdor soni`, `/reply ID matn`, `/user ID`, `/send`.
 
@@ -38,7 +31,6 @@ Bot menyularida (Bosh menyu, Auksion, Kabinet, O'yinlar, Market, Do'kon) banner-
 | `CHANNEL_URL` | yo'q | Auksion kanali havolasi |
 | `GROUP_URL` | yo'q | Guruh havolasi |
 | `AUCTION_CHANNEL_ID` | yo'q | Auksion natijalari e'lon qilinadigan kanal ID (bot admin bo'lishi kerak) |
-| `PANEL_URL` | yo'q | Admin Mini App manzili (standart: shu servisning Railway domeni) |
 | `DAILY_REF_REQ` | yo'q | Kunlik bonus uchun 24 soatda kerakli referal soni (standart 10) |
 
 ## Railway'ga joylash
@@ -52,8 +44,8 @@ pip install -r requirements.txt
 BOT_TOKEN=... ADMIN_IDS=123 python -m bot.main
 ```
 
-## Admin panel uchun Railway sozlamasi
-Admin panel (`panel/` papkasi) ham, uning API si (`/api/...`) ham shu bot servisidan beriladi, shuning uchun servisga ochiq manzil kerak: Railway → servis → Settings → Networking → **Generate Domain**. Bot `PORT` portida tinglaydi.
+## Railway holat tekshiruvi
+Servis `PORT` portida faqat `/healthz` manzilini beradi. Eski mini app, admin sahifalari va API manzillari 404 qaytaradi.
 
 ## Testlar
 ```bash

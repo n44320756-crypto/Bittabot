@@ -6,7 +6,7 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (Message, CallbackQuery, ChatMemberUpdated, InlineKeyboardMarkup,
-                           InlineKeyboardButton, WebAppInfo)
+                           InlineKeyboardButton)
 
 from . import db, kb, config, services
 from .services import fmt
@@ -71,10 +71,6 @@ def menu_kb():
         [("📢 Xabar yuborish", "adm:bc"), ("⚙️ Sozlamalar", "adm:set")],
         [("📣 Auksion kanallari", "adm:ach"), ("👮 Adminlar", "adm:admins")],
     ]]
-    if config.PANEL_URL:
-        rows.append([InlineKeyboardButton(text="💳 To‘lovlar", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app/admin?tab=pay"))])
-        rows.append([InlineKeyboardButton(text="🛍 Do‘kon boshqaruvi", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app/admin"))])
-        rows.insert(0, [InlineKeyboardButton(text="🖥 To'liq admin panel", web_app=WebAppInfo(url=config.PANEL_URL.rstrip("/") + "/app/admin"))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -525,7 +521,7 @@ async def admins_view():
             lines.append(f"👮 {name} <code>{uid}</code>")
             rows.append([(f"🗑 {name}", f"adm:adel:{uid}")])
     rows += [[("➕ Admin qo'shish", "adm:aadd")], BACK]
-    return ("👮 <b>Adminlar</b>\n\nQo'shilgan admin botni to'liq boshqara oladi (admin panel ham).\n\n"
+    return ("👮 <b>Adminlar</b>\n\nQo'shilgan admin botni to'liq boshqara oladi (/admin menyusi orqali).\n\n"
             + "\n".join(lines)), kb.inline(rows)
 
 

@@ -3,11 +3,10 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from aiohttp.test_utils import TestClient, TestServer
 from aiogram import F
 
-from tests.test_rules import init_data, FakeBot
-from bot import api, config, db, media
+from tests.test_rules import FakeBot
+from bot import config, db, media
 from bot.h_auction import announce
 
 
@@ -28,48 +27,33 @@ class AdminAndMediaRules(unittest.IsolatedAsyncioTestCase):
             await db._sq.close()
             db._sq = None
 
-    async def test_added_admin_has_full_panel_access_and_other_users_do_not(self):
+    async def test_added_admin_retains_bot_access_after_reload_and_removal(self):
         dynamic_filter = F.from_user.id.in_(config.ADMIN_IDS)
         event = SimpleNamespace(from_user=SimpleNamespace(id=555))
-        async with TestClient(TestServer(api.build(FakeBot()))) as client:
-            headers = {"Authorization": "tma " + init_data(555)}
-            self.assertEqual((await client.get("/api/stats", headers=headers)).status, 403)
-            await db.execute("INSERT INTO admins (id, added_by, added_at) VALUES (?,?,?)", 555, 777, 0)
-            await db.load_admins()
-            # Reload from persisted rows just as the process does on startup.
-            config.ADMIN_IDS.discard(555)
-            await db.load_admins()
-            self.assertTrue(dynamic_filter.resolve(event))
-            for path in ("/api/stats", "/api/users", "/api/settings", "/api/chats", "/api/withdrawals"):
-                self.assertEqual((await client.get(path, headers=headers)).status, 200, path)
-            await db.execute("DELETE FROM admins WHERE id=?", 555)
-            await db.load_admins()
-            self.assertFalse(dynamic_filter.resolve(event))
-            self.assertEqual((await client.get("/api/stats", headers=headers)).status, 403)
-            self.assertIn(777, config.ADMIN_IDS)
+        self.assertFalse(dynamic_filter.resolve(event))
+        await db.execute("INSERT INTO admins (id, added_by, added_at) VALUES (?,?,?)", 555, 777, 0)
+        await db.load_admins()
+        config.ADMIN_IDS.discard(555)
+        await db.load_admins()
+        self.assertTrue(dynamic_filter.resolve(event))
+        await db.execute("DELETE FROM admins WHERE id=?", 555)
+        await db.load_admins()
+        self.assertFalse(dynamic_filter.resolve(event))
+        self.assertIn(777, config.ADMIN_IDS)
 
-    async def test_panel_adds_and_removes_admins_but_never_the_owner(self):
-        for uid in (777, 555, 999):
-            await db.execute("DELETE FROM users WHERE id=?", uid)
-            await db.execute("INSERT INTO users (id, name, created_at) VALUES (?,?,?)", uid, f"u{uid}", 0)
-        async with TestClient(TestServer(api.build(FakeBot()))) as client:
-            owner = {"Authorization": "tma " + init_data(777)}
-            other = {"Authorization": "tma " + init_data(999)}
-            url = "/wapi/admin/admins"
-            # begona odam admin qo'sha olmaydi
-            self.assertEqual((await client.post(url, headers=other, json={"action": "add", "id": "999"})).status, 403)
-            self.assertNotIn(999, config.ADMIN_IDS)
-            r = await (await client.post(url, headers=owner, json={"action": "add", "id": "555"})).json()
-            self.assertIn({"id": 555, "name": "u555", "owner": False}, r["data"]["admins"])
-            self.assertEqual((await client.get("/api/stats", headers={"Authorization": "tma " + init_data(555)})).status, 200)
-            # asosiy admin o'chirilmaydi, hatto boshqa admin so'rasa ham
-            added = {"Authorization": "tma " + init_data(555)}
-            self.assertEqual((await client.post(url, headers=added, json={"action": "remove", "id": "777"})).status, 400)
-            self.assertIn(777, config.ADMIN_IDS)
-            self.assertEqual((await client.post(url, headers=owner, json={"action": "add", "id": "abc"})).status, 400)
-            await client.post(url, headers=owner, json={"action": "remove", "id": "555"})
-            self.assertNotIn(555, config.ADMIN_IDS)
-            self.assertEqual((await client.get(url, headers=added)).status, 403)
+    async def test_bot_admin_handlers_add_and_remove_admin_but_not_owner(self):
+        from bot.h_admin import admin_add, admin_del
+        state = SimpleNamespace(clear=AsyncMock())
+        message = SimpleNamespace(forward_origin=None, text="555", from_user=SimpleNamespace(id=777), answer=AsyncMock())
+        await admin_add(message, state, FakeBot())
+        self.assertIn(555, config.ADMIN_IDS)
+        callback = SimpleNamespace(data="adm:adel:777", answer=AsyncMock(), message=SimpleNamespace(edit_text=AsyncMock()))
+        await admin_del(callback, state)
+        self.assertIn(777, config.ADMIN_IDS)
+        callback.answer.assert_awaited_with("Asosiy adminni o'chirib bo'lmaydi.", show_alert=True)
+        callback.data = "adm:adel:555"
+        await admin_del(callback, state)
+        self.assertNotIn(555, config.ADMIN_IDS)
 
     async def test_auction_announcements_reach_all_saved_channels(self):
         for cid in ("-100101", "-100202", "-100303"):

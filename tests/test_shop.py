@@ -1,30 +1,15 @@
 import unittest
 
-from tests.test_rules import init_data  # noqa: F401  (muhitni sozlaydi)
-from bot import webapp
+from tests import test_rules  # noqa: F401 (test environment)
 
 
 class ShopScope(unittest.IsolatedAsyncioTestCase):
-    async def test_customer_app_has_no_play_endpoint(self):
-        from aiohttp import web
-        app = web.Application()
-        webapp.mount(app)
-        routes = {(r.method, r.resource.canonical) for r in app.router.routes()}
-        self.assertNotIn(("POST", "/wapi/play"), routes)
-        self.assertIn(("POST", "/wapi/buy"), routes)
-        self.assertIn(("GET", "/wapi/games/{code}"), routes)
-
     async def test_shop_keyboard_does_not_launch_mini_app(self):
         from bot.h_shop import SHOP_KB
         self.assertTrue(SHOP_KB.inline_keyboard)
         for row in SHOP_KB.inline_keyboard:
             for button in row:
                 self.assertIsNone(button.web_app)
-
-    async def test_payments_launch_from_admin_menu(self):
-        from bot.h_admin import menu_kb
-        buttons = [b for row in menu_kb().inline_keyboard for b in row if b.web_app]
-        self.assertTrue(any(b.web_app.url.endswith("/app/admin?tab=pay") for b in buttons))
 
 
 class Delivery(unittest.TestCase):
@@ -48,13 +33,6 @@ class Delivery(unittest.TestCase):
 
 
 class Channels(unittest.TestCase):
-    def test_channel_ref(self):
-        self.assertEqual(webapp.channel_ref("https://t.me/mychan"), "@mychan")
-        self.assertEqual(webapp.channel_ref("@mychan"), "@mychan")
-        self.assertEqual(webapp.channel_ref("-1001234"), "-1001234")
-        with self.assertRaises(ValueError):
-            webapp.channel_ref("https://t.me/+AbCd")
-
     def test_is_member(self):
         from bot.mw import is_member
         for st in ("creator", "administrator", "member"):

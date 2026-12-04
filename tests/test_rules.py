@@ -1,12 +1,7 @@
 """Ishga tushirish: python -m unittest discover -s tests -t ."""
-import hashlib
-import hmac
-import json
 import os
 import tempfile
-import time
 import unittest
-from urllib.parse import urlencode
 
 os.environ["BOT_TOKEN"] = "123456:TEST"
 os.environ["ADMIN_IDS"] = "777"
@@ -15,18 +10,8 @@ os.environ.pop("DATABASE_URL", None)
 if os.getenv("TEST_DATABASE_URL"):          # ixtiyoriy: xuddi shu testlarni PostgreSQL da yuritish
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 
-from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
-
-from bot import api, db, services  # noqa: E402
+from bot import db, services  # noqa: E402
 from bot.h_games import finish  # noqa: E402
-
-
-def init_data(uid, token="123456:TEST", age=0):
-    pairs = {"auth_date": str(int(time.time()) - age), "query_id": "q", "user": json.dumps({"id": uid, "first_name": "A"})}
-    check = "\n".join(f"{k}={pairs[k]}" for k in sorted(pairs))
-    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
-    pairs["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
-    return urlencode(pairs)
 
 
 class FakeBot:
@@ -86,36 +71,6 @@ class Rules(unittest.IsolatedAsyncioTestCase):
     async def test_deposits_are_not_cut_by_default(self):
         self.assertEqual(db.fee_amount("deposit", 100), 0)
 
-    async def test_panel_is_admin_only(self):
-        self.assertEqual(api.verify_init_data(init_data(777)), 777)
-        self.assertIsNone(api.verify_init_data(init_data(777, token="999:FAKE")))   # soxta imzo
-        self.assertIsNone(api.verify_init_data(init_data(777, age=3 * 86400)))      # eskirgan
-        async with TestClient(TestServer(api.build(FakeBot()))) as c:
-            self.assertEqual((await c.get("/api/stats")).status, 401)
-            self.assertEqual((await c.get("/api/stats", headers={"Authorization": "tma " + init_data(5)})).status, 403)
-            h = {"Authorization": "tma " + init_data(777)}
-            for path in ("/api/stats", "/api/users?q=al", "/api/users/1", "/api/withdrawals", "/api/chats", "/api/clans",
-                         "/api/promos", "/api/commissions", "/api/settings", "/api/broadcast"):
-                res = await c.get(path, headers=h)
-                self.assertEqual(res.status, 200, path)
-            res = await c.post("/api/settings", headers=h, json={"fee_rate": 0.9})
-            self.assertEqual(res.status, 400)
-            res = await c.post("/api/users/1", headers=h, json={"action": "ban"})
-            self.assertEqual(res.status, 200)
-            self.assertIn(1, db.BANNED)
-            res = await c.post("/api/users/1", headers=h, json={"action": "balance", "kind": "game", "amount": 50})
-            self.assertEqual(await self.bal(), 50)
-
-    async def test_panel_files_are_served_by_the_bot(self):
-        async with TestClient(TestServer(api.build(FakeBot()))) as c:
-            for path in ("/", "/users/5", "/settings"):                 # panel sahifalari: parolsiz ochiladi
-                res = await c.get(path)
-                self.assertEqual(res.status, 200, path)
-                self.assertIn("Bittabot Admin", await res.text())
-            self.assertEqual((await c.get("/assets/yoq.js")).status, 404)
-            res = await c.get("/%2e%2e/bot/config.py")                   # papkadan tashqariga chiqib bo'lmaydi
-            self.assertNotIn("BOT_TOKEN", await res.text())
-            self.assertEqual((await c.get("/api/stats")).status, 401)    # ma'lumot baribir faqat adminga
 
 
 if __name__ == "__main__":

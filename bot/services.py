@@ -1,4 +1,4 @@
-"""Bot menyusi ham, Mini App API ham ishlatadigan umumiy admin amallari."""
+"""Bot ichidagi umumiy admin amallari."""
 import asyncio
 
 from . import db, starstg
@@ -75,7 +75,7 @@ async def target_ids(target: str):
 
 
 async def broadcast(bot, target: str, text: str = None, message=None):
-    """Hammaga yuboradi: text (Mini App) yoki nusxa ko'chiriladigan xabar (bot menyusi)."""
+    """Hammaga yuboradi: matn yoki nusxa ko'chiriladigan xabar (bot menyusi)."""
     ids = await target_ids(target)
     BROADCAST.update(running=True, sent=0, failed=0, total=len(ids), target=target)
     try:

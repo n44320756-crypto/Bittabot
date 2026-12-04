@@ -1,11 +1,11 @@
-"""Bot menyulari uchun banner-rasmlar (bot/webapp/img/*.jpg). Rasm va matn BITTA xabarda (caption) yuboriladi."""
+"""Bot menyulari uchun banner-rasmlar (bot/img/*.jpg). Rasm va matn BITTA xabarda (caption) yuboriladi."""
 from pathlib import Path
 
 from aiogram.types import FSInputFile, Message
 
 from . import db
 
-IMG = Path(__file__).resolve().parent / "webapp" / "img"
+IMG = Path(__file__).resolve().parent / "img"
 _IDS = {}   # nom -> Telegram file_id (bir marta yuklangach qayta yuklanmaydi)
 CAPTION_MAX = 1024
 

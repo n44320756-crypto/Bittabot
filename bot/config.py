@@ -23,8 +23,5 @@ AUCTION_MAX_STEP = 10
 MS_RATE = 100                 # 100 MultiStars = 1 Stars
 MINER_LEVELS = 9              # narx = 100*L, soatiga 10*L MultiStars
 
-# Admin panel (Telegram Mini App) va uning API si
-# Panel bot bilan bitta Railway servisida turadi, shuning uchun manzili servisning ochiq domeni.
-_DOMAIN = os.getenv("RAILWAY_PUBLIC_DOMAIN", "bot-production-a24b2db7.up.railway.app")
-PANEL_URL = os.getenv("PANEL_URL", f"https://{_DOMAIN}")   # Mini App manzili (https://...)
-PORT = int(os.getenv("PORT", "8080"))           # Railway o'zi beradi
+# Railway holat tekshiruvi porti
+PORT = int(os.getenv("PORT", "8080"))
